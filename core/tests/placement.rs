@@ -34,3 +34,11 @@ fn clamp_brings_an_offscreen_window_back() {
     assert_eq!(clamp_into((2500, -40), (340, 300), WORK), (1580, 0));
     assert_eq!(clamp_into((100, 200), (340, 300), WORK), (100, 200));
 }
+
+#[test]
+fn with_an_autohide_taskbar_the_popup_sits_above_the_icon() {
+    // Con ocultación automática el área de trabajo es toda la pantalla y el icono queda dentro.
+    let work = Rect { x: 0, y: 0, w: 2560, h: 1440 };
+    let icon = Rect { x: 2300, y: 1400, w: 32, h: 32 };
+    assert_eq!(popup_origin(icon, (400, 500), work, 15), (2116, 885));
+}

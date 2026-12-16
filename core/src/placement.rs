@@ -37,7 +37,9 @@ pub fn popup_origin(icon: Rect, size: (i32, i32), work: Rect, margin: i32) -> (i
     } else if icon.right() <= work.x {
         (work.x + margin, along_y)
     } else {
-        (along_x, work.bottom() - h - margin)
+        // Barra en ocultación automática: el icono cae dentro del área; encima de él.
+        let above = (icon.y - h - margin).clamp(work.y + margin, (work.bottom() - h - margin).max(work.y + margin));
+        (along_x, above)
     }
 }
 

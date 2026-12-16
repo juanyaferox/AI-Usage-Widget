@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ajustes · AI Usage</title>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/settings.css">
+</head>
+<body>
+<div class="layout">
+  <header class="topbar">
+    <div class="min-w-0">
+      <h1>Ajustes</h1>
+      <p>Los cambios se guardan solos y se aplican al momento en el widget y en la bandeja.</p>
+    </div>
+    <div class="actions">
+      <label class="sim" title="Solo afecta a la vista previa">Simular consumo
+        <input id="sim" type="range" min="0" max="100" value="0"><b id="simv">0 %</b></label>
+      <button id="reset" class="btn">Restablecer diseño</button>
+      <button id="import" class="btn">Importar</button>
+      <button id="export" class="btn primary">Exportar</button>
+    </div>
+  </header>
+  <div class="main">
+    <aside id="controls" class="controls"></aside>
+    <main class="preview">
+      <div id="desk" class="desk">
+        <div><div class="plabel">WIDGET DE ESCRITORIO</div><div id="pv-widget"></div></div>
+        <div class="flex flex-col gap-3">
+          <div><div class="plabel">MODO COMPACTO</div><div id="pv-compact"></div></div>
+          <div><div class="plabel">PANEL DE LA BANDEJA</div><div id="pv-tray"></div></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div id="sheet" class="sheet">
+  <div class="card">
+    <div class="row"><b id="sheet-title">Tu configuración</b><button id="sheet-close" class="btn">Cerrar</button></div>
+    <textarea id="sheet-json" spellcheck="false"></textarea>
+    <div class="row"><span id="sheet-status" class="status"></span><button id="sheet-action" class="btn primary">Copiar</button></div>
+  </div>
+</div>
+<script type="module" src="js/settings.js"></script>
+</body>
+</html>
