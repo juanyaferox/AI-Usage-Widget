@@ -6,3 +6,5 @@ node_modules/
 /core/target/
 /.metrics/
 /target/
+/fetcher/.venv/
+__pycache__/

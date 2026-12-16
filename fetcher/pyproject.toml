@@ -1,0 +1,10 @@
+[project]
+name = "ai-usage-fetcher"
+version = "0.1.0"
+description = "Lee las cuotas de Claude y Antigravity dentro de WSL y las imprime como un snapshot JSON."
+requires-python = ">=3.10"
+dependencies = []
+
+# Solo biblioteca estándar. Para medir cobertura en desarrollo:
+#   python3 -m venv .venv && .venv/bin/pip install coverage
+# Los tests usan unittest:  python3 -m unittest discover -s .
