@@ -8,7 +8,43 @@ mod imp {
         DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND,
         DWMWCP_ROUND, DWMWCP_ROUNDSMALL,
     };
-    use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegCreateKeyExW, RegGetValueW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE,
+        REG_OPTION_NON_VOLATILE, REG_SZ, RRF_RT_REG_DWORD,
+    };
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    /// Registra el AppUserModelID para que los avisos muestren nombre e icono propios.
+    pub fn register_app_id(app_id: &str, display_name: &str, icon: &str) {
+        let key_path = wide(&format!("Software\\Classes\\AppUserModelId\\{app_id}"));
+        let mut key: HKEY = std::ptr::null_mut();
+        // SAFETY: cadenas UTF-16 terminadas en NUL; la clave se cierra al final.
+        unsafe {
+            let status = RegCreateKeyExW(
+                HKEY_CURRENT_USER,
+                key_path.as_ptr(),
+                0,
+                std::ptr::null(),
+                REG_OPTION_NON_VOLATILE,
+                KEY_SET_VALUE,
+                std::ptr::null(),
+                &mut key,
+                std::ptr::null_mut(),
+            );
+            if status != 0 {
+                return;
+            }
+            for (name, value) in [("DisplayName", display_name), ("IconUri", icon)] {
+                let name = wide(name);
+                let value = wide(value);
+                RegSetValueExW(key, name.as_ptr(), 0, REG_SZ, value.as_ptr() as *const u8, (value.len() * 2) as u32);
+            }
+            RegCloseKey(key);
+        }
+    }
 
     fn set_attr(hwnd: *mut c_void, attr: i32, value: u32) {
         // SAFETY: hwnd viene de una ventana viva de Tauri y el valor es un DWORD.
@@ -60,6 +96,20 @@ pub fn style_corners<R: Runtime>(window: &WebviewWindow<R>, radius: u32) {
 pub fn taskbar_is_light() -> bool {
     imp::taskbar_is_light()
 }
+
+/// Deja el icono en la carpeta de datos y registra el AppUserModelID (idempotente).
+#[cfg(windows)]
+pub fn register_notifications<R: Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::Manager;
+    let Ok(dir) = app.path().app_local_data_dir() else { return };
+    let icon = dir.join("icon.png");
+    if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&icon, include_bytes!("../icons/128x128.png")).is_ok() {
+        imp::register_app_id(&app.config().identifier, "AI Usage", &icon.to_string_lossy());
+    }
+}
+
+#[cfg(not(windows))]
+pub fn register_notifications<R: Runtime>(_app: &tauri::AppHandle<R>) {}
 
 #[cfg(not(windows))]
 pub fn style_corners<R: Runtime>(_window: &WebviewWindow<R>, _radius: u32) {}

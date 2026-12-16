@@ -29,6 +29,7 @@ fn main() {
             let shared = Arc::new(Shared::new(&config_dir));
             app.manage(shared.clone());
             let handle = app.handle().clone();
+            platform::register_notifications(&handle);
             tray::create(&handle)?;
             windows::create_widget(&handle)?;
             windows::create_tray_panel(&handle)?;

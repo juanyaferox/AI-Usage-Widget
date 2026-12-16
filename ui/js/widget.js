@@ -5,7 +5,11 @@ import { mountWindow } from './app.js';
 import { widgetHTML, compactHTML, iconMarkup } from './render.js';
 import { hasCritical, nextAlerts, trayTooltip } from './core.js';
 
-let notified = [];
+/* Cuotas ya avisadas; se recuerdan entre reinicios para no repetir el aviso en cada arranque. */
+const NOTIFIED_KEY = 'aiusage-notified';
+let notified = (() => {
+  try { return JSON.parse(localStorage.getItem(NOTIFIED_KEY) || '[]'); } catch { return []; }
+})();
 let lastTrayKey = '';
 
 async function paintTrayIcon(S, view) {
@@ -35,6 +39,7 @@ async function paintTrayIcon(S, view) {
 async function sendAlerts(S, view) {
   const { alerts, notified: next } = nextAlerts(view, S, notified);
   notified = next;
+  try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(next)); } catch { /* sin almacenamiento */ }
   for (const a of alerts) await bridge.notify(a.title, a.body);
 }
 
@@ -50,8 +55,8 @@ const app = await mountWindow({
     settings: () => bridge.openSettings(),
   },
   onChange: async ({ S, usage }, why, view) => {
-    await paintTrayIcon(S, view).catch(e => console.error('icono de bandeja', e));
-    if (why !== 'settings' && usage.snapshot && !usage.fetching) await sendAlerts(S, view).catch(e => console.error('aviso', e));
+    await paintTrayIcon(S, view).catch(e => bridge.logError('icono de bandeja', e));
+    if (why !== 'settings' && usage.snapshot && !usage.fetching) await sendAlerts(S, view).catch(e => bridge.logError('aviso', e));
   },
 });
 
