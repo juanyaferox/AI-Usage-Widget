@@ -75,11 +75,15 @@ la bandeja y `AIUsage.exe --settings` los Ajustes. Una segunda instancia sin opc
 (cd ui && npm test)                                       # 78: lógica, plantillas, ajustes e interacción (node --test)
 (cd fetcher && python3 -m unittest discover -s .)         # 23: fetcher de Python (solo stdlib)
 (cd tools/icongen && cargo test)                          # 3: iconos
+(cd src-tauri && cargo test)                              # 17: comandos por IPC, menú, eventos, poller y log (Linux)
+node scripts/smoke-windows.mjs                            # humo en Windows real con la app desplegada
 ```
 
-`src-tauri` es solo pegamento con Tauri: sus decisiones viven en `usage-core` (con tests). Con las
-librerías de sistema de arriba compila en Linux y `crapper` ya mide su cobertura; todavía no tiene
-tests propios (pendiente: probarlo con el runtime simulado de Tauri).
+`src-tauri` es pegamento con Tauri: sus decisiones viven en `usage-core`. Sus tests montan la app con
+el runtime simulado de Tauri (`tauri::test`) en una carpeta temporal y llaman a los comandos por IPC,
+como la UI. Lo que el runtime simulado no puede observar (posición en monitores reales, DWM, panel de
+la bandeja, siempre visible) lo comprueba `scripts/smoke-windows.mjs` sobre la app desplegada:
+la relanza con depuración remota, inspecciona sus ventanas y la deja como estaba.
 
 ### Calidad (skill ub-mode)
 
@@ -87,7 +91,7 @@ Herramientas de Robert C. Martin en `~/.local/share/ub-tools` (lanzadores en `~/
 
 ```bash
 crapper core/src ui/js fetcher tools/icongen/src   # CRAP con cobertura real; todas <= 9
-crapper src-tauri/src                               # cobertura medible en Linux; aún sin tests (CC máx. 8)
+crapper src-tauri/src                               # lo no observable en el runtime simulado queda sin cubrir
 mutator core/src ui/js fetcher tools/icongen/src    # mutación: 100 % de mutantes cubiertos eliminados
 dryer core/src src-tauri/src fetcher                # duplicados (dryer no lee .js: copiar ui/js como .ts)
 ```

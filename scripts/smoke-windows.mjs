@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+// Prueba de humo en Windows real (desde WSL): lo que el runtime simulado de
+// Tauri no puede observar. Relanza AIUsage con depuración remota de WebView2,
+// comprueba ventanas (posición, tamaño, panel, siempre visible, esquinas DWM,
+// acrílico) y que el log no recibe errores; al final la deja como estaba.
+//   node scripts/smoke-windows.mjs        (requiere la app ya desplegada)
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { evaluate, pages } from './cdp.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const PS = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
+const ps = command => execFileSync(PS, ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim();
+const winPath = linux => execFileSync('wslpath', ['-w', linux], { encoding: 'utf8' }).trim();
+const linuxPath = win => execFileSync('wslpath', [win], { encoding: 'utf8' }).trim();
+
+const APPDATA = linuxPath(ps('$env:APPDATA'));
+const LOCALAPPDATA = linuxPath(ps('$env:LOCALAPPDATA'));
+const EXE = join(LOCALAPPDATA, 'Programs/AIUsage/AIUsage.exe');
+const STATE = join(APPDATA, 'dev.ferox.aiusage/window-state.json');
+const LOG = join(LOCALAPPDATA, 'dev.ferox.aiusage/logs/aiusage.log');
+const INSPECT = winPath(join(HERE, 'windows/inspect.ps1'));
+
+const windows = () => JSON.parse(execFileSync(PS, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', INSPECT], { encoding: 'utf8' }));
+const titled = (list, title) => list.filter(w => w.title === title);
+const readJson = path => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {});
+const logLines = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').split('\n').filter(Boolean).length : 0);
+const invoke = (cmd, args) => evaluate('widget', `window.__TAURI__.core.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
+const second = flag => spawnSync(EXE, [flag]);
+
+let failures = 0;
+function check(name, ok, detail = '') {
+  console.log(`${ok ? 'OK   ' : 'FALLO'} ${name}${detail ? ` — ${detail}` : ''}`);
+  if (!ok) failures += 1;
+}
+const skip = (name, why) => console.log(`OMIT  ${name} — ${why}`);
+
+async function until(probe, ms = 15000) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try { if (await probe()) return true; } catch { /* aún arrancando */ }
+    await sleep(300);
+  }
+  return false;
+}
+
+function restart(debug) {
+  ps('Get-Process AIUsage -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 500');
+  const env = debug ? "$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333'; " : '';
+  ps(`${env}Start-Process '${winPath(EXE)}'`);
+}
+
+const saved = readJson(STATE);
+const settingsBefore = readJson(join(APPDATA, 'dev.ferox.aiusage/settings.json'));
+const logBefore = logLines();
+restart(true);
+check('arranca y carga el widget', await until(async () => (await pages()).some(p => p.url.endsWith('/widget.html'))
+  && await evaluate('widget', "document.querySelector('.panel') !== null")));
+await sleep(1500);
+
+const [widget] = titled(windows(), 'AI Usage');
+check('el widget es visible', Boolean(widget));
+if (saved.x !== undefined && widget) check('vuelve a su posición guardada', widget.x === saved.x && widget.y === saved.y, `${widget.x},${widget.y}`);
+const fitted = await evaluate('widget', "[Math.ceil(document.querySelector('.panel').getBoundingClientRect().width), innerWidth]");
+check('la ventana se ajusta al panel', fitted[0] === fitted[1], `panel ${fitted[0]} px, ventana ${fitted[1]} px`);
+check('esquinas redondeadas por DWM', widget?.corner === 2, `preferencia ${widget?.corner}`);
+if (widget?.accent === -1) skip('acrílico según el ajuste', 'Windows no deja leer el acento de la ventana');
+else check('acrílico según el ajuste', widget?.accent === (settingsBefore.blur === false ? 0 : 4), `acento ${widget?.accent}`);
+
+second('--panel');
+await sleep(1500);
+const panel = titled(windows(), 'AI Usage').find(w => w.x !== widget?.x || w.y !== widget?.y);
+check('--panel abre el panel encima de todo', panel?.topmost === true, panel ? `${panel.x},${panel.y} ${panel.w}x${panel.h}` : 'no aparece');
+second('--panel');
+await sleep(1200);
+check('--panel otra vez lo cierra', titled(windows(), 'AI Usage').length === 1);
+
+second('--settings');
+await sleep(2500);
+check('--settings abre los Ajustes', windows().some(w => w.title.startsWith('Ajustes')));
+
+await invoke('update_settings', { patch: { pinned: true } });
+await sleep(800);
+check('fijar lo pone siempre visible', titled(windows(), 'AI Usage')[0]?.topmost === true);
+await invoke('update_settings', { patch: { pinned: Boolean(settingsBefore.pinned) } });
+await sleep(800);
+check('desfijar lo devuelve a su sitio', titled(windows(), 'AI Usage')[0]?.topmost === Boolean(settingsBefore.pinned));
+
+check('el log no recibió errores', logLines() === logBefore, `${logLines() - logBefore} líneas nuevas`);
+
+writeFileSync(STATE, JSON.stringify(saved, null, 2));
+restart(false);
+console.log(failures ? `\n${failures} comprobaciones fallidas` : '\nTodo correcto');
+process.exit(failures ? 1 : 0);
