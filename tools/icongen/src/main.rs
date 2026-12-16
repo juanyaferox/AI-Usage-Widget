@@ -79,3 +79,34 @@ fn main() {
     fs::write(out.join("icon.ico"), build_ico(&ico)).unwrap();
     println!("iconos generados en {}", out.display());
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_spark_matches_the_one_drawn_by_the_ui() {
+        // Mismo trazado que SPARK(10, 20, 5) en ui/js/core.js.
+        assert_eq!(spark(10.0, 20.0, 5.0), "M10 15 Q10.9 19.1 15 20 Q10.9 20.9 10 25 Q9.1 20.9 5 20 Q9.1 19.1 10 15Z");
+    }
+
+    #[test]
+    fn the_icon_is_a_valid_svg_in_the_brand_colours() {
+        let svg = icon_svg();
+        assert!(svg.contains("#D97757") && svg.contains("#18181e"));
+        let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()).unwrap();
+        let png = render_png(&tree, 48);
+        assert_eq!(&png[1..4], b"PNG");
+        assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), 48, "ancho");
+        assert_eq!(u32::from_be_bytes(png[20..24].try_into().unwrap()), 48, "alto");
+    }
+
+    #[test]
+    fn the_ico_lists_each_png_with_its_size_and_offset() {
+        let ico = build_ico(&[(16, vec![1, 2, 3]), (256, vec![9; 5])]);
+        assert_eq!(&ico[..6], &[0, 0, 1, 0, 2, 0], "cabecera: icono con 2 imágenes");
+        assert_eq!(&ico[6..22], &[16, 16, 0, 0, 1, 0, 32, 0, 3, 0, 0, 0, 38, 0, 0, 0]);
+        assert_eq!(&ico[22..38], &[0, 0, 0, 0, 1, 0, 32, 0, 5, 0, 0, 0, 41, 0, 0, 0], "256 px se escribe como 0");
+        assert_eq!(&ico[38..], &[1, 2, 3, 9, 9, 9, 9, 9]);
+    }
+}
