@@ -2,17 +2,21 @@
 // estado compartido, repintado, ajuste de tamaño, arrastre y acciones.
 import * as bridge from './bridge.js';
 import { normalizeSettings, buildView } from './core.js';
+import { designedRadius, dwmRadius } from './render.js';
 
 /**
  * Monta una ventana. `paint(state)` devuelve el HTML; `actions` atiende los
- * botones `data-action`; `onChange(state, why)` reacciona a datos o ajustes nuevos.
+ * botones `data-action`; `onChange(state, why)` reacciona a datos o ajustes nuevos;
+ * `kind(S)` dice qué panel muestra ('widget', 'compact' o 'tray') para recortar la ventana.
  */
-export async function mountWindow({ paint, actions, onChange = () => {} }) {
+export async function mountWindow({ paint, actions, kind, onChange = () => {} }) {
   const root = document.getElementById('root');
   const state = { S: normalizeSettings(await bridge.getSettings()), usage: await bridge.getUsage() };
   let lastSize = '';
 
   const view = () => buildView(state.usage.snapshot);
+  const applyAppearance = () => bridge.applyAppearance(state.S, dwmRadius(designedRadius(state.S, kind(state.S))))
+    .catch(e => bridge.logError('aspecto', e));
   const repaint = async () => {
     root.innerHTML = paint({ ...state, view: view(), ctx: ctx() });
     const panel = root.firstElementChild;
@@ -47,14 +51,14 @@ export async function mountWindow({ paint, actions, onChange = () => {} }) {
   });
   await bridge.onEvent('settings', async raw => {
     state.S = normalizeSettings(raw);
-    await bridge.applyAppearance(state.S).catch(e => bridge.logError('aspecto', e));
+    await applyAppearance();
     await repaint();
     onChange(state, 'settings', view());
   });
   // Mantiene al día "hace X min" y las cuentas atrás.
   setInterval(repaint, 30_000);
 
-  await bridge.applyAppearance(state.S).catch(e => bridge.logError('aspecto', e));
+  await applyAppearance();
   await repaint();
   onChange(state, 'init', view());
   return { state, repaint };

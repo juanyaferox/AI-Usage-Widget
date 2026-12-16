@@ -28,6 +28,19 @@ export function iconMarkup(S, light = S.theme === 'claro') {
   return ICONS[S.icon].svg(S.colors, fg, track);
 }
 
+/** Radio que pide el diseño para cada ventana. */
+export function designedRadius(S, kind) {
+  if (kind === 'compact') return Math.max(S.radius, S.compactSize / 2 + 8);
+  if (kind === 'tray') return Math.min(S.radius, 12);
+  return S.radius;
+}
+
+/** Radios que sabe recortar Windows 11 (sin redondeo, pequeño o normal). */
+export const dwmRadius = r => (r === 0 ? 0 : r <= 6 ? 4 : 8);
+
+/* Con acrílico nativo, Windows recorta la ventana y su desenfoque: el panel debe coincidir. */
+const cssRadius = (S, ctx, kind) => (ctx.native && S.blur ? dwmRadius(designedRadius(S, kind)) : designedRadius(S, kind));
+
 const fmtPct = (p, S) => Math.round(p) + (S.pctSymbol ? '%' : '');
 
 /** Donut: lleno al 100 % de cuota disponible, se vacía a medida que baja. */
@@ -171,7 +184,7 @@ const BODIES = { grid2: bodyGrid2, mosaic3: bodyMosaic3, rows: bodyRows };
 /** Widget de escritorio completo. */
 export function widgetHTML(view, S, ctx) {
   const body = view.length ? BODIES[S.layout](view, S, ctx.now) : emptyState(S, ctx);
-  return `<div class="panel p-4 overflow-hidden" data-drag style="${panelStyle(S, S.radius, ctx.native)};width:${S.width}px">
+  return `<div class="panel p-4 overflow-hidden" data-drag style="${panelStyle(S, cssRadius(S, ctx, 'widget'), ctx.native)};width:${S.width}px">
     ${header(S, ctx)}
     <div class="space-y-3">${body}</div></div>`;
 }
@@ -185,8 +198,7 @@ export function compactHTML(view, S, ctx) {
     s.items.map(i => `<div class="flex flex-col items-center shrink-0" style="width:${cs + 8}px" title="${esc(`${s.g}${s.sub ? ` · ${s.sub}` : ''} · ${i.label}: ${Math.round(i.pct)} %`)}">${ring(i.pct, S.colors[s.colorKey], cs, Math.max(2, Math.round(cs / 9)), S, { center: 'pct', fs: S.compactFont, fw: S.compactWeight })}
         ${S.compactLabels ? `<span class="mt-1 leading-none whitespace-nowrap" style="color:${t.muted};font-size:10px">${esc(i.mini)}</span>` : ''}</div>`).join('')).join('');
   const content = rings || `<span class="px-2 whitespace-nowrap" style="color:${t.muted};font-size:12px">${ctx.error ? 'Sin datos' : 'Consultando…'}</span>`;
-  const radius = ctx.native && S.blur ? Math.min(S.radius, 8) : Math.max(S.radius, cs / 2 + 8);
-  return `<div class="panel inline-flex items-center gap-2 px-3 py-2" data-drag style="${panelStyle(S, radius, ctx.native)}">${content}
+  return `<div class="panel inline-flex items-center gap-2 px-3 py-2" data-drag style="${panelStyle(S, cssRadius(S, ctx, 'compact'), ctx.native)}">${content}
     <button class="wbtn ml-1 shrink-0" data-action="expand" title="Expandir" style="color:${t.muted}">${ic('expand')}</button></div>`;
 }
 
@@ -199,7 +211,7 @@ export function trayHTML(view, S, ctx) {
         <div class="flex-1 min-w-0"><div class="flex justify-between items-baseline gap-2" style="font-size:${S.labelSize}px"><span class="truncate">${esc(i.label)}</span><b class="tabular-nums shrink-0" style="${S.monoNums ? `font-family:${FONTS.mono}` : ''}">${Math.round(i.pct)} %</b></div>${resetHTML(i, S, ctx.now, 'left')}</div></div>`).join('') + '</div>').join('')
     : emptyState(S, ctx);
   const actions = [['refresh', 'refresh', 'Actualizar'], ['win', 'widget', 'Widget'], ['gear', 'settings', 'Ajustes'], ['power', 'quit', 'Salir']];
-  return `<div class="panel overflow-hidden" style="${panelStyle(S, Math.min(S.radius, 12), ctx.native)};width:320px">
+  return `<div class="panel overflow-hidden" style="${panelStyle(S, cssRadius(S, ctx, 'tray'), ctx.native)};width:320px">
     <div class="flex items-center justify-between gap-2 px-4 pt-4 pb-2"><span class="font-semibold truncate" style="font-size:${S.titleSize}px">Cuotas disponibles</span>${S.showUpdated && ago ? `<span class="shrink-0" style="color:${t.muted};font-size:11px">${ago}</span>` : ''}</div>
     <div class="px-4 pb-2 space-y-3">${sections}</div>
     <div class="grid grid-cols-4" style="border-top:1px solid ${t.border};color:${t.muted};font-size:11px">${actions.map(([n, a, l]) => `<button class="tray-act flex flex-col items-center gap-1 py-2 ${a === 'refresh' && ctx.fetching ? 'spin' : ''}" data-action="${a}" style="color:inherit">${ic(n)}${l}</button>`).join('')}</div></div>`;

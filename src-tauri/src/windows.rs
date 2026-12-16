@@ -1,10 +1,9 @@
 //! Ventanas de la app: widget de escritorio, panel de la bandeja y Ajustes.
 use crate::platform;
-use crate::state::Shared;
+use crate::state::{Appearance, Shared};
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri::window::{Effect, EffectsBuilder};
 use tauri::{AppHandle, Manager, Monitor, PhysicalPosition, Runtime, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use usage_core::placement::{clamp_into, popup_origin, Rect};
 
@@ -42,12 +41,15 @@ pub fn create_widget<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWin
         .inner_size(340.0, 320.0)
         .decorations(false)
         .transparent(true)
+        // Evita el destello blanco antes del primer pintado de WebView2.
+        .no_redirection_bitmap(true)
         .shadow(false)
         .resizable(false)
         .maximizable(false)
         .skip_taskbar(true)
         .visible(false)
         .build()?;
+    platform::clear_backdrop(&window);
     let saved = shared(app).window_state.get();
     let saved_pos = saved["x"].as_i64().zip(saved["y"].as_i64()).map(|(x, y)| (x as i32, y as i32));
     let position = match saved_pos {
@@ -66,18 +68,22 @@ pub fn create_widget<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWin
 }
 
 pub fn create_tray_panel<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
-    WebviewWindowBuilder::new(app, TRAY, WebviewUrl::App("tray.html".into()))
+    let panel = WebviewWindowBuilder::new(app, TRAY, WebviewUrl::App("tray.html".into()))
         .title("AI Usage")
         .inner_size(320.0, 420.0)
         .decorations(false)
         .transparent(true)
+        // Evita el destello blanco antes del primer pintado de WebView2.
+        .no_redirection_bitmap(true)
         .shadow(false)
         .resizable(false)
         .maximizable(false)
         .skip_taskbar(true)
         .always_on_top(true)
         .visible(false)
-        .build()
+        .build()?;
+    platform::clear_backdrop(&panel);
+    Ok(panel)
 }
 
 pub fn open_settings<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
@@ -190,14 +196,22 @@ pub fn fit<R: Runtime>(window: &WebviewWindow<R>, width: f64, height: f64) -> ta
 }
 
 /// Aspecto que pone Windows: desenfoque del escritorio, sombra, esquinas y "siempre visible".
+/// Solo toca DWM cuando el valor cambia: cada llamada a set_effects/set_shadow
+/// rehace la composición de la ventana.
 pub fn apply_appearance<R: Runtime>(window: &WebviewWindow<R>, blur: bool, shadow: bool, radius: u32, pinned: bool) -> tauri::Result<()> {
-    if blur {
-        window.set_effects(EffectsBuilder::new().effect(Effect::Blur).build())?;
-    } else {
-        window.set_effects(None)?;
+    let shared = shared(window.app_handle());
+    let wanted = Appearance { blur, shadow, radius, pinned };
+    let previous = shared.appearance.lock().expect("appearance").insert(window.label().to_string(), wanted);
+    let changed = |f: fn(&Appearance) -> bool| previous.as_ref().map_or(true, |p| f(p) != f(&wanted));
+    if changed(|a| a.blur) && (blur || previous.is_some()) {
+        platform::set_acrylic(window, blur);
     }
-    window.set_shadow(shadow)?;
-    platform::style_corners(window, radius);
+    if changed(|a| a.shadow) && (shadow || previous.is_some()) {
+        window.set_shadow(shadow)?;
+    }
+    if previous.map_or(true, |p| p.radius != radius) {
+        platform::style_corners(window, radius);
+    }
     if window.label() == WIDGET {
         window.set_always_on_top(pinned)?;
     }

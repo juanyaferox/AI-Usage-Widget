@@ -47,6 +47,7 @@ const setSetting = patch => bridge.updateSettings(patch);
 
 const app = await mountWindow({
   paint: ({ S, view, ctx }) => (S.compact ? compactHTML(view, S, ctx) : widgetHTML(view, S, ctx)),
+  kind: S => (S.compact ? 'compact' : 'widget'),
   actions: {
     refresh: () => bridge.refresh(),
     pin: ({ S }) => setSetting({ pinned: !S.pinned }),

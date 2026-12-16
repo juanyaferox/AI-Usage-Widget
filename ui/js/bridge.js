@@ -76,7 +76,8 @@ export const refresh = () => invoke('refresh_usage');
 export const getSettings = () => invoke('get_settings');
 export const updateSettings = patch => invoke('update_settings', { patch });
 export const fitWindow = (width, height) => invoke('fit_window', { width, height });
-export const applyAppearance = S => invoke('apply_appearance', { blur: S.blur, shadow: S.shadow, radius: S.radius, pinned: S.pinned });
+/** `radius` ya es uno de los que recorta Windows (0, 4 u 8 px). */
+export const applyAppearance = (S, radius) => invoke('apply_appearance', { blur: S.blur, shadow: S.shadow, radius, pinned: S.pinned });
 export const setTray = (rgba, width, height, tooltip) => invoke('set_tray', { rgba, width, height, tooltip });
 export const taskbarLight = () => invoke('taskbar_light');
 export const notify = (title, body) => invoke('notify', { title, body });

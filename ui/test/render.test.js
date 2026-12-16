@@ -72,3 +72,18 @@ test('el icono se adapta al tema claro', () => {
   assert.match(dark, /#f2f2f5/);
   assert.match(light, /#1b1b22/);
 });
+
+test('con acrílico nativo el panel usa el radio que recorta Windows', () => {
+  const view = buildView(SNAP);
+  const radius = html => Number(html.match(/border-radius:(\d+(?:\.\d+)?)px/)[1]);
+  const native = { ...ctx, native: true };
+  assert.equal(radius(widgetHTML(view, normalizeSettings({ radius: 16 }), native)), 8);
+  assert.equal(radius(widgetHTML(view, normalizeSettings({ radius: 5 }), native)), 4);
+  assert.equal(radius(widgetHTML(view, normalizeSettings({ radius: 0 }), native)), 0);
+  assert.equal(radius(compactHTML(view, normalizeSettings({}), native)), 8);
+  assert.equal(radius(trayHTML(view, normalizeSettings({}), native)), 8);
+  // Sin acrílico (o en la vista previa) se respeta el diseño.
+  assert.equal(radius(widgetHTML(view, normalizeSettings({ radius: 16, blur: false }), native)), 16);
+  assert.equal(radius(widgetHTML(view, normalizeSettings({ radius: 16 }), ctx)), 16);
+  assert.equal(radius(compactHTML(view, normalizeSettings({ blur: false }), native)), 26);
+});
