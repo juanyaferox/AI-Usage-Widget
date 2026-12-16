@@ -1,6 +1,6 @@
 // Plantillas HTML del widget, la píldora compacta y el panel de la bandeja,
 // portadas del configurador aprobado. Funciones puras: (vista, ajustes, contexto) -> HTML.
-import { THEMES, FONTS, ICONS, colorFor, fmtRel, fmtAbs, fmtAgo } from './core.js';
+import { THEMES, FONTS, ICONS, colorFor, fmtRel, fmtAbs, fmtAgo, hasCritical } from './core.js';
 
 const SVGI = {
   refresh: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
@@ -17,7 +17,7 @@ const SVGI = {
 export const ic = (name, cls = 'ico') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${SVGI[name]}</svg>`;
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC[c]);
+export const esc = s => String(s || '').replace(/[&<>"']/g, c => ESC[c]);
 
 export const theme = S => THEMES[S.theme];
 
@@ -38,34 +38,44 @@ export function designedRadius(S, kind) {
 /** Radios que sabe recortar Windows 11 (sin redondeo, pequeño o normal). */
 export const dwmRadius = r => (r === 0 ? 0 : r <= 6 ? 4 : 8);
 
+/** Radio de esquina de la ventana nativa para un panel. */
+export const windowRadius = (S, kind) => dwmRadius(designedRadius(S, kind));
+
 /* Con acrílico nativo, Windows recorta la ventana y su desenfoque: el panel debe coincidir. */
 const cssRadius = (S, ctx, kind) => (ctx.native && S.blur ? dwmRadius(designedRadius(S, kind)) : designedRadius(S, kind));
 
 const fmtPct = (p, S) => Math.round(p) + (S.pctSymbol ? '%' : '');
 
+/* Giro del arco (círculo desde arriba o 270° abierto abajo) y espejo para el sentido antihorario. */
+function ringTransform(size, S) {
+  const cx = size / 2, rot = Number(S.arc) === 360 ? -90 : 135;
+  const mirror = S.dir === 'antihorario' ? `translate(${size} 0) scale(-1 1) ` : '';
+  return `${mirror}rotate(${rot} ${cx} ${cx})`;
+}
+
+/* Texto del centro: porcentaje, porcentaje + "libre", o nada. */
+function ringLabel(p, size, S, o) {
+  const center = o.center || S.center;
+  if (center === 'none') return '';
+  const t = theme(S);
+  const fs = o.fs || size * S.pctScale / 100, fw = o.fw || S.pctWeight;
+  const font = S.monoNums ? FONTS.mono : 'inherit';
+  const num = y => `<text x="50%" y="${y}" text-anchor="middle" dominant-baseline="central" fill="${t.text}" font-size="${fs}" font-weight="${fw}" style="font-family:${font}">${fmtPct(p, S)}</text>`;
+  if (center === 'pct') return num('50%');
+  return num(Number(S.arc) === 270 ? '46%' : '44%') +
+    `<text x="50%" y="64%" text-anchor="middle" dominant-baseline="central" fill="${t.muted}" font-size="${Math.max(8, size * 0.12)}">libre</text>`;
+}
+
 /** Donut: lleno al 100 % de cuota disponible, se vacía a medida que baja. */
 export function ring(p, base, size, sw, S, o = {}) {
   const t = theme(S), r = (size - sw) / 2, C = 2 * Math.PI * r;
-  const arcLen = C * Number(S.arc) / 360, fill = Math.max(0, arcLen * p / 100);
-  const col = colorFor(p, base, S), cx = size / 2;
-  const rot = Number(S.arc) === 360 ? -90 : 135;
-  const mirror = S.dir === 'antihorario' ? `translate(${size} 0) scale(-1 1) ` : '';
-  const tr = `${mirror}rotate(${rot} ${cx} ${cx})`;
+  const arcLen = C * Number(S.arc) / 360, fill = arcLen * p / 100;
+  const col = colorFor(p, base, S), cx = size / 2, tr = ringTransform(size, S);
   const glow = S.glow ? `filter:drop-shadow(0 0 ${Math.max(2, sw * 0.6)}px ${col});` : '';
-  const center = o.center ?? S.center;
-  const fs = o.fs ?? size * S.pctScale / 100, fw = o.fw ?? S.pctWeight;
-  const font = S.monoNums ? FONTS.mono : 'inherit';
-  const num = y => `<text x="50%" y="${y}" text-anchor="middle" dominant-baseline="central" fill="${t.text}" font-size="${fs}" font-weight="${fw}" style="font-family:${font}">${fmtPct(p, S)}</text>`;
-  let txt = '';
-  if (center === 'pct') txt = num('50%');
-  if (center === 'pctlabel') {
-    txt = num(Number(S.arc) === 270 ? '46%' : '44%') +
-      `<text x="50%" y="64%" text-anchor="middle" dominant-baseline="central" fill="${t.muted}" font-size="${Math.max(8, size * 0.12)}">libre</text>`;
-  }
   return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="flex-shrink:0;overflow:visible" role="img" aria-label="${Math.round(p)} % disponible">
     <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="rgba(${t.trackBase},${S.trackOp / 100})" stroke-width="${sw}" stroke-linecap="${S.cap}" stroke-dasharray="${arcLen} ${C}" transform="${tr}"/>
-    ${fill > 0.3 ? `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="${S.cap}" stroke-dasharray="${fill} ${C}" transform="${tr}" class="ring" style="${glow}"/>` : ''}
-    ${txt}</svg>`;
+    ${Math.round(p) > 0 ? `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="${S.cap}" stroke-dasharray="${fill} ${C}" transform="${tr}" class="ring" style="${glow}"/>` : ''}
+    ${ringLabel(p, size, S, o)}</svg>`;
 }
 
 /**
@@ -145,21 +155,25 @@ function emptyState(S, ctx) {
   return `<div class="py-6 text-center msg" style="color:${ctx.error ? S.warnColor : t.muted};font-size:${S.labelSize}px">${msg}</div>`;
 }
 
-function bodyGrid2(view, S, now) {
+/* Al cambiar de suscripción: su nombre o, sin nombres, una línea separadora. */
+function groupDivider(s, lastG, S) {
   const t = theme(S);
-  let body = '', lastG = '';
-  view.forEach(s => {
-    if (S.groupHeaders && s.g !== lastG) {
-      body += `<div class="${lastG ? 'pt-3' : ''}" style="${lastG ? `border-top:1px solid ${t.border};` : ''}"><span class="font-semibold" style="font-size:${S.titleSize}px">${esc(s.g)}</span></div>`;
-    } else if (!S.groupHeaders && lastG && s.g !== lastG) {
-      body += `<div style="border-top:1px solid ${t.border}"></div>`;
-    }
-    lastG = s.g;
-    const sub = S.groupHeaders && s.sub ? `<div class="mb-1.5 truncate" style="color:${t.muted};font-size:${S.labelSize}px">${esc(s.sub)}</div>` : '';
-    const items = s.items.length ? `<div class="grid grid-cols-2" style="gap:${S.gap}px">${s.items.map(i => cell(i, s, S, now)).join('')}</div>` : '';
-    body += `<div class="space-y-1.5">${sub}${errorRow(s, S)}${items}</div>`;
-  });
-  return body;
+  if (s.g === lastG) return '';
+  if (S.groupHeaders) {
+    return `<div class="${lastG ? 'pt-3' : ''}" style="${lastG ? `border-top:1px solid ${t.border};` : ''}"><span class="font-semibold" style="font-size:${S.titleSize}px">${esc(s.g)}</span></div>`;
+  }
+  return lastG ? `<div style="border-top:1px solid ${t.border}"></div>` : '';
+}
+
+function grid2Section(s, S, now) {
+  const t = theme(S);
+  const sub = S.groupHeaders && s.sub ? `<div class="mb-1.5 truncate" style="color:${t.muted};font-size:${S.labelSize}px">${esc(s.sub)}</div>` : '';
+  const items = s.items.length ? `<div class="grid grid-cols-2" style="gap:${S.gap}px">${s.items.map(i => cell(i, s, S, now)).join('')}</div>` : '';
+  return `<div class="space-y-1.5">${sub}${errorRow(s, S)}${items}</div>`;
+}
+
+function bodyGrid2(view, S, now) {
+  return view.map((s, i) => groupDivider(s, i ? view[i - 1].g : '', S) + grid2Section(s, S, now)).join('');
 }
 
 function bodyMosaic3(view, S, now) {
@@ -215,4 +229,12 @@ export function trayHTML(view, S, ctx) {
     <div class="flex items-center justify-between gap-2 px-4 pt-4 pb-2"><span class="font-semibold truncate" style="font-size:${S.titleSize}px">Cuotas disponibles</span>${S.showUpdated && ago ? `<span class="shrink-0" style="color:${t.muted};font-size:11px">${ago}</span>` : ''}</div>
     <div class="px-4 pb-2 space-y-3">${sections}</div>
     <div class="grid grid-cols-4" style="border-top:1px solid ${t.border};color:${t.muted};font-size:11px">${actions.map(([n, a, l]) => `<button class="tray-act flex flex-col items-center gap-1 py-2 ${a === 'refresh' && ctx.fetching ? 'spin' : ''}" data-action="${a}" style="color:inherit">${ic(n)}${l}</button>`).join('')}</div></div>`;
+}
+
+/** Icono de la bandeja: el icono elegido, legible sobre la barra, y un punto rojo si hay cuota crítica. */
+export function trayIconSvg(S, view, light, size) {
+  const badge = S.trayBadge && hasCritical(view, S)
+    ? `<circle cx="19" cy="5" r="4.2" fill="#EF4444" stroke="${light ? '#f3f3f3' : '#202020'}" stroke-width="1.4"/>`
+    : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24">${iconMarkup(S, light)}${badge}</svg>`;
 }

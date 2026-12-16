@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULTS, PALETTES, normalizeSettings, buildView, fmtRel, fmtAbs, fmtAgo,
-  colorFor, nextAlerts, trayTooltip, hasCritical,
+  colorFor, nextAlerts, trayTooltip, hasCritical, parseList,
 } from '../js/core.js';
 
 // Martes 16/12/2026 15:00 en Madrid (UTC+1).
@@ -125,4 +125,83 @@ test('hay cuota crítica si alguna baja del umbral', () => {
   const S = normalizeSettings({});
   assert.equal(hasCritical(buildView(SNAPSHOT), S), true);
   assert.equal(hasCritical(buildView(SNAPSHOT), { ...S, crit: 0 }), false);
+});
+
+test('grupos y ventanas desconocidos usan valores por defecto razonables', () => {
+  const snap = { fetched_at: 'x', providers: [
+    { id: 'otro', name: 'Otro', groups: [
+      { id: 'raro', name: 'Raro', buckets: [{ id: 'r1', window: 'monthly', remaining: 40, resets_at: null }] }] },
+    { id: 'claude', name: 'Claude', groups: [
+      { id: 'x', name: 'Extra', buckets: [{ id: 'x5', window: '5h', remaining: 10 }] }] },
+  ] };
+  const [raro, extra] = buildView(snap);
+  assert.equal(raro.colorKey, 'pool');
+  assert.deepEqual([raro.items[0].label, raro.items[0].mini, raro.items[0].short], ['monthly', 'monthly', 'Raro']);
+  assert.equal(raro.items[0].resetsAt, null);
+  assert.equal(extra.colorKey, 'claude', 'grupo desconocido de un proveedor conocido');
+  assert.equal(extra.items[0].label, '5 h', 'con nombre de grupo no es "Sesión"');
+});
+
+test('normaliza valores del configurador y de versiones antiguas', () => {
+  assert.equal(normalizeSettings({ blur: 24 }).blur, true);
+  assert.equal(normalizeSettings({ blur: 0 }).blur, false);
+  assert.equal(normalizeSettings({ arc: '270' }).arc, 270);
+  assert.equal(normalizeSettings({ pctWeight: 700 }).pctWeight, 700);
+  assert.equal(normalizeSettings({ opacity: 500 }).opacity, 100);
+  assert.equal(normalizeSettings({ opacity: -1 }).opacity, 30);
+  assert.equal(normalizeSettings({ opacity: 'x' }).opacity, DEFAULTS.opacity);
+  assert.equal(normalizeSettings({ warnColor: 'rojo' }).warnColor, DEFAULTS.warnColor);
+  assert.equal(normalizeSettings({ critColor: '#123ABC' }).critColor, '#123ABC');
+  assert.equal(normalizeSettings({ title: 42 }).title, DEFAULTS.title);
+  assert.equal(normalizeSettings({ colors: { gemini: 'azul' } }).colors.gemini, PALETTES.marca.gemini);
+  assert.deepEqual(normalizeSettings(null), normalizeSettings({}));
+  assert.deepEqual(normalizeSettings('basura'), normalizeSettings({}));
+  assert.equal(normalizeSettings({ palette: 'custom' }).palette, 'custom');
+});
+
+test('los avisos dicen cuándo se reinicia la cuota si se sabe', () => {
+  const S = normalizeSettings({});
+  const snap = { fetched_at: 'x', providers: [{ id: 'claude', name: 'Claude', groups: [{ id: 'claude', name: null, buckets: [
+    { id: 'a', window: '5h', remaining: 3, resets_at: null }] }] }] };
+  const [alert] = nextAlerts(buildView(snap), S, []).alerts;
+  assert.equal(alert.title, 'Claude: cuota casi agotada');
+  assert.equal(alert.body, 'Sesión 5 h: queda 3 %.');
+});
+
+test('sin cuotas, el tooltip de la bandeja usa el título', () => {
+  assert.equal(trayTooltip([], 'AI Usage'), 'AI Usage');
+  assert.equal(trayTooltip(buildView(SNAPSHOT), 'AI Usage').startsWith('Claude 5 h'), true);
+});
+
+test('la lista de avisos guardada se lee con tolerancia a datos rotos', () => {
+  assert.deepEqual(parseList('["a","b"]'), ['a', 'b']);
+  assert.deepEqual(parseList(null), []);
+  assert.deepEqual(parseList('{"a":1}'), []);
+  assert.deepEqual(parseList('{ roto'), []);
+});
+
+test('límites de los textos de tiempo', () => {
+  const at = ms => new Date(NOW.getTime() + ms);
+  assert.equal(fmtRel(at(30_000), NOW), 'ahora');
+  assert.equal(fmtRel(at(90_000), NOW), 'en 1 min');
+  assert.equal(fmtAbs(null, NOW), '');
+  assert.equal(fmtAbs(new Date('no es fecha'), NOW), '');
+  assert.equal(fmtRel(new Date('no es fecha'), NOW), '');
+  assert.equal(fmtAgo(at(-60_000).toISOString(), NOW), 'hace 1 min');
+  assert.equal(fmtAgo(at(-3_600_000).toISOString(), NOW), 'hace 1 h');
+  assert.equal(fmtAgo(at(-3_540_000).toISOString(), NOW), 'hace 59 min');
+});
+
+test('los umbrales son estrictos: en el valor exacto aún no se cambia de color ni se avisa', () => {
+  const S = normalizeSettings({ warn: 30, crit: 10 });
+  assert.equal(colorFor(10, '#123456', S), S.warnColor);
+  assert.equal(colorFor(30, '#123456', S), '#123456');
+  const atCrit = { fetched_at: 'x', providers: [{ id: 'claude', name: 'Claude', groups: [{ id: 'claude', name: null, buckets: [
+    { id: 'a', window: '5h', remaining: 10 }] }] }] };
+  assert.deepEqual(nextAlerts(buildView(atCrit), S, []).alerts, []);
+  assert.equal(trayTooltip(buildView(atCrit)), 'Claude 5 h 10 %', 'grupo con una sola cuota');
+});
+
+test('cualquier desenfoque en px del configurador cuenta como activado', () => {
+  assert.equal(normalizeSettings({ blur: 1 }).blur, true);
 });

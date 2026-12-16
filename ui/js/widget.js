@@ -2,29 +2,26 @@
 // bandeja y lanza los avisos, porque existe siempre (aunque esté oculta).
 import * as bridge from './bridge.js';
 import { mountWindow } from './app.js';
-import { widgetHTML, compactHTML, iconMarkup } from './render.js';
-import { hasCritical, nextAlerts, trayTooltip } from './core.js';
+import { widgetHTML, compactHTML, trayIconSvg } from './render.js';
+import { nextAlerts, trayTooltip, parseList } from './core.js';
+import { expandsOnDoubleClick, shouldAlert } from './interaction.js';
 
 /* Cuotas ya avisadas; se recuerdan entre reinicios para no repetir el aviso en cada arranque. */
 const NOTIFIED_KEY = 'aiusage-notified';
-let notified = (() => {
-  try { return JSON.parse(localStorage.getItem(NOTIFIED_KEY) || '[]'); } catch { return []; }
-})();
+
+function loadNotified() {
+  try { return parseList(localStorage.getItem(NOTIFIED_KEY)); } catch { return []; }
+}
+
+function saveNotified(keys) {
+  try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(keys)); } catch { /* sin almacenamiento */ }
+}
+
+let notified = loadNotified();
 let lastTrayKey = '';
 
-async function paintTrayIcon(S, view) {
-  const light = await bridge.taskbarLight();
-  const critical = S.trayBadge && hasCritical(view, S);
-  const tooltip = trayTooltip(view) || S.title;
-  const key = JSON.stringify([S.icon, S.colors, light, critical, tooltip, devicePixelRatio]);
-  if (key === lastTrayKey) return;
-  lastTrayKey = key;
-
-  const size = Math.max(16, Math.round(16 * devicePixelRatio));
-  const badge = critical
-    ? `<circle cx="19" cy="5" r="4.2" fill="#EF4444" stroke="${light ? '#f3f3f3' : '#202020'}" stroke-width="1.4"/>`
-    : '';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24">${iconMarkup(S, light)}${badge}</svg>`;
+/* SVG -> píxeles RGBA con el canvas de WebView2. */
+async function rasterize(svg, size) {
   const img = new Image();
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   await img.decode();
@@ -32,15 +29,30 @@ async function paintTrayIcon(S, view) {
   canvas.width = canvas.height = size;
   const g = canvas.getContext('2d');
   g.drawImage(img, 0, 0, size, size);
-  const rgba = Array.from(g.getImageData(0, 0, size, size).data);
-  await bridge.setTray(rgba, size, size, tooltip);
+  return Array.from(g.getImageData(0, 0, size, size).data);
+}
+
+async function paintTrayIcon(S, view) {
+  const light = await bridge.taskbarLight();
+  const size = Math.max(16, Math.round(16 * devicePixelRatio));
+  const svg = trayIconSvg(S, view, light, size);
+  const tooltip = trayTooltip(view, S.title);
+  const key = svg + tooltip;
+  if (key === lastTrayKey) return;
+  lastTrayKey = key;
+  await bridge.setTray(await rasterize(svg, size), size, size, tooltip);
 }
 
 async function sendAlerts(S, view) {
   const { alerts, notified: next } = nextAlerts(view, S, notified);
   notified = next;
-  try { localStorage.setItem(NOTIFIED_KEY, JSON.stringify(next)); } catch { /* sin almacenamiento */ }
+  saveNotified(next);
   for (const a of alerts) await bridge.notify(a.title, a.body);
+}
+
+async function onChange({ S, usage }, why, view) {
+  await paintTrayIcon(S, view).catch(e => bridge.logError('icono de bandeja', e));
+  if (shouldAlert(why, usage)) await sendAlerts(S, view).catch(e => bridge.logError('aviso', e));
 }
 
 const setSetting = patch => bridge.updateSettings(patch);
@@ -55,14 +67,11 @@ const app = await mountWindow({
     expand: () => setSetting({ compact: false }),
     settings: () => bridge.openSettings(),
   },
-  onChange: async ({ S, usage }, why, view) => {
-    await paintTrayIcon(S, view).catch(e => bridge.logError('icono de bandeja', e));
-    if (why !== 'settings' && usage.snapshot && !usage.fetching) await sendAlerts(S, view).catch(e => bridge.logError('aviso', e));
-  },
+  onChange,
 });
 
 document.getElementById('root').addEventListener('dblclick', e => {
-  if (app.state.S.compact && !e.target.closest('button')) setSetting({ compact: false });
+  if (expandsOnDoubleClick(e, app.state.S)) setSetting({ compact: false });
 });
 
 await bridge.widgetReady();

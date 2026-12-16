@@ -96,19 +96,26 @@ export const DEFAULTS = {
 const HEX = /^#[0-9a-f]{6}$/i;
 const NUMERIC_CHOICES = new Set(['arc', 'pctWeight', 'compactWeight']);
 
-function validValue(key, value) {
-  const def = DEFAULTS[key];
-  if (key === 'blur' && typeof value === 'number') return value > 0; // JSON del configurador
-  if (CHOICES[key]) {
-    const v = NUMERIC_CHOICES.has(key) ? Number(value) : value;
-    return String(v) in CHOICES[key] ? v : def;
-  }
-  if (RANGES[key]) {
-    const [min, max] = RANGES[key];
-    return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : def;
-  }
-  if (key.endsWith('Color')) return HEX.test(value) ? value : def;
-  return typeof value === typeof def ? value : def;
+function choiceValue(key, value) {
+  const v = NUMERIC_CHOICES.has(key) ? Number(value) : value;
+  return String(v) in CHOICES[key] ? v : DEFAULTS[key];
+}
+
+function rangeValue(key, value) {
+  const [min, max] = RANGES[key];
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : DEFAULTS[key];
+}
+
+const colorValue = (key, value) => (HEX.test(value) ? value : DEFAULTS[key]);
+const typedValue = (key, value) => (typeof value === typeof DEFAULTS[key] ? value : DEFAULTS[key]);
+/* El configurador exportaba el desenfoque en px; cualquier valor > 0 es "activado". */
+const blurValue = (key, value) => (typeof value === 'number' ? value > 0 : typedValue(key, value));
+
+function validatorFor(key) {
+  if (key === 'blur') return blurValue;
+  if (CHOICES[key]) return choiceValue;
+  if (RANGES[key]) return rangeValue;
+  return key.endsWith('Color') ? colorValue : typedValue;
 }
 
 /** Ajustes guardados (posiblemente parciales o antiguos) -> ajustes completos y válidos. */
@@ -116,9 +123,9 @@ export function normalizeSettings(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const S = {};
   for (const key of Object.keys(DEFAULTS)) {
-    S[key] = key in src ? validValue(key, src[key]) : structuredClone(DEFAULTS[key]);
+    S[key] = key in src ? validatorFor(key)(key, src[key]) : structuredClone(DEFAULTS[key]);
   }
-  const colors = src.colors && typeof src.colors === 'object' ? src.colors : {};
+  const colors = { ...src.colors };
   S.colors = Object.fromEntries(Object.entries(DEFAULTS.colors)
     .map(([k, def]) => [k, HEX.test(colors[k]) ? colors[k] : def]));
   return S;
@@ -129,35 +136,43 @@ const WINDOW_LABEL = { '5h': '5 h', weekly: 'Semanal' };
 const WINDOW_MINI = { '5h': '5 h', weekly: 'Sem.' };
 const SHORT_NAME = { pool: 'Cl & GPT' };
 
-/**
- * Snapshot normalizado -> secciones para pintar. Cada grupo es una sección;
- * un proveedor con error y sin datos da una sección vacía con el mensaje.
- */
-export function buildView(snapshot) {
-  if (!snapshot) return [];
-  return snapshot.providers.flatMap(p => {
-    const colorKey = gid => (gid in DEFAULTS.colors ? gid : p.id in DEFAULTS.colors ? p.id : 'pool');
-    if (!p.groups.length) {
-      return [{ key: p.id, g: p.name, sub: null, colorKey: colorKey(p.id), error: p.error, stale: false, items: [] }];
-    }
-    return p.groups.map(gr => ({
-      key: gr.id,
-      g: p.name,
-      sub: gr.name ?? null,
-      colorKey: colorKey(gr.id),
-      error: p.error ?? null,
-      stale: Boolean(p.stale),
-      items: gr.buckets.map(b => ({
-        key: b.id,
-        label: !gr.name && b.window === '5h' ? 'Sesión 5 h' : (WINDOW_LABEL[b.window] ?? b.window),
-        mini: WINDOW_MINI[b.window] ?? b.window,
-        short: gr.name ? (SHORT_NAME[gr.id] ?? gr.name) : p.name,
-        pct: b.remaining,
-        resetsAt: b.resets_at ? new Date(b.resets_at) : null,
-      })),
-    }));
-  });
+/* Color de una sección: el de su grupo, el de su proveedor o el del pool compartido. */
+const colorKeyOf = (groupId, providerId) => [groupId, providerId].find(k => k in DEFAULTS.colors) || 'pool';
+
+/* Un proveedor con un único grupo sin nombre (Claude) llama "Sesión" a su ventana de 5 h. */
+const windowLabel = (window, groupName) => (!groupName && window === '5h' ? 'Sesión 5 h' : (WINDOW_LABEL[window] || window));
+
+function itemOf(bucket, group, provider) {
+  return {
+    key: bucket.id,
+    label: windowLabel(bucket.window, group.name),
+    mini: WINDOW_MINI[bucket.window] || bucket.window,
+    short: group.name ? (SHORT_NAME[group.id] || group.name) : provider.name,
+    pct: bucket.remaining,
+    resetsAt: bucket.resets_at ? new Date(bucket.resets_at) : null,
+  };
 }
+
+function sectionOf(group, provider) {
+  return {
+    key: group.id,
+    g: provider.name,
+    sub: group.name || null,
+    colorKey: colorKeyOf(group.id, provider.id),
+    error: provider.error || null,
+    stale: Boolean(provider.stale),
+    items: group.buckets.map(b => itemOf(b, group, provider)),
+  };
+}
+
+/* Un proveedor con error y sin datos da una sección vacía con el mensaje. */
+function sectionsOf(provider) {
+  if (provider.groups.length) return provider.groups.map(g => sectionOf(g, provider));
+  return [{ key: provider.id, g: provider.name, sub: null, colorKey: colorKeyOf(provider.id, provider.id), error: provider.error, stale: false, items: [] }];
+}
+
+/** Snapshot normalizado -> secciones para pintar, una por grupo de cuotas. */
+export const buildView = snapshot => (snapshot ? snapshot.providers.flatMap(sectionsOf) : []);
 
 /* ------------------------------------------------------------ tiempo */
 const MIN = 60_000;
@@ -216,16 +231,28 @@ export function nextAlerts(view, S, notified) {
     .filter(({ item }) => !notified.includes(item.key))
     .map(({ section, item }) => ({
       key: item.key,
-      title: `${section.sub ?? section.g}: cuota casi agotada`,
+      title: `${section.sub || section.g}: cuota casi agotada`,
       body: `${item.label}: queda ${Math.round(item.pct)} %. ${item.resetsAt ? `Se reinicia ${fmtRel(item.resetsAt)} (${fmtAbs(item.resetsAt)}).` : ''}`.trim(),
     }));
   return { alerts, notified: keys };
 }
 
-export function trayTooltip(view) {
-  return view
+/** Resumen de las cuotas para el tooltip del icono (Windows corta a 127 caracteres). */
+export function trayTooltip(view, fallback = '') {
+  const text = view
     .filter(s => s.items.length)
     .map(s => `${s.items[0].short} ${s.items.map(i => `${i.mini} ${Math.round(i.pct)} %`).join(' · ')}`)
     .join('\n')
     .slice(0, 127);
+  return text || fallback;
+}
+
+/** Lista JSON guardada (p. ej. avisos ya enviados); cualquier otra cosa es una lista vacía. */
+export function parseList(text) {
+  try {
+    const value = JSON.parse(text);
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
 }

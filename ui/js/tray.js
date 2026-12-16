@@ -6,6 +6,7 @@ import { trayHTML } from './render.js';
 const app = await mountWindow({
   paint: ({ S, view, ctx }) => trayHTML(view, S, ctx),
   kind: () => 'tray',
+  onChange: () => {},
   actions: {
     refresh: () => bridge.refresh(),
     widget: async () => { await bridge.toggleWidget(); await bridge.hideWindow(); },
