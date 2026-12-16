@@ -30,13 +30,13 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         if action == MenuAction::Quit {
             menu.append(&PredefinedMenuItem::separator(app)?)?;
         }
-        menu.append(&MenuItem::with_id(app, action.id(), action.label(), true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(app, action.label(), action.label(), true, None::<&str>)?)?;
     }
     Ok(menu)
 }
 
 fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    let _ = match MenuAction::from_id(id) {
+    let _ = match MenuAction::from_label(id) {
         Some(MenuAction::ToggleWidget) => windows::toggle_widget(app),
         Some(MenuAction::Refresh) => Ok(app.state::<Arc<Shared>>().refresh.notify_one()),
         Some(MenuAction::Settings) => windows::open_settings(app),

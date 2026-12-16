@@ -52,13 +52,12 @@ fn launch_options_open_the_panel_or_the_settings() {
 }
 
 #[test]
-fn every_menu_entry_round_trips_through_its_id() {
-    for action in MenuAction::ALL {
-        assert_eq!(MenuAction::from_id(action.id()), Some(action));
-        assert!(!action.label().is_empty());
-    }
+fn every_menu_entry_is_found_by_its_label() {
     assert_eq!(MenuAction::ALL.map(MenuAction::label), ["Mostrar u ocultar widget", "Actualizar ahora", "Ajustes", "Salir"]);
-    assert_eq!(MenuAction::from_id("otra"), None);
+    for action in MenuAction::ALL {
+        assert_eq!(MenuAction::from_label(action.label()), Some(action));
+    }
+    assert_eq!(MenuAction::from_label("otra"), None);
 }
 
 #[test]

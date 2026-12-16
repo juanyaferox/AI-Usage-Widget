@@ -12,15 +12,7 @@ impl MenuAction {
     /// En el orden del menú (el separador va antes de Salir).
     pub const ALL: [MenuAction; 4] = [Self::ToggleWidget, Self::Refresh, Self::Settings, Self::Quit];
 
-    pub fn id(self) -> &'static str {
-        match self {
-            Self::ToggleWidget => "widget",
-            Self::Refresh => "refresh",
-            Self::Settings => "settings",
-            Self::Quit => "quit",
-        }
-    }
-
+    /// Texto del elemento; al ser único, también es su identificador en el menú.
     pub fn label(self) -> &'static str {
         match self {
             Self::ToggleWidget => "Mostrar u ocultar widget",
@@ -30,7 +22,7 @@ impl MenuAction {
         }
     }
 
-    pub fn from_id(id: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|a| a.id() == id)
+    pub fn from_label(label: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.label() == label)
     }
 }

@@ -18,9 +18,12 @@ fetcher/fetch_usage.py  ── stdin ──▶  core/ (usage-core, sin UI)
                                         snapshot.rs  parseo, validación, datos "stale" si un proveedor falla
                                         store.rs     ajustes por parche (JSON Merge Patch, escritura atómica)
                                         placement.rs posición del panel de bandeja y del widget
-                                      src-tauri/    poller (2 min), comandos, ventanas, bandeja, DWM
-                                      ui/           core.js (lógica pura), render.js (plantillas),
-                                                    widget.js, tray.js, settings.js
+                                        appearance, panel, launch, menu, window_state, usage_state:
+                                                     decisiones de las ventanas nativas
+                                      src-tauri/    pegamento: poller (2 min), comandos, ventanas, bandeja, DWM
+                                      ui/           core.js, render.js, interaction.js, settings-view.js
+                                                    (lógica pura con tests) + widget.js, tray.js,
+                                                    settings.js, app.js, bridge.js (pegamento DOM)
 ```
 
 - El script de Python va **embebido** en el `.exe` (`include_str!`) y se pasa por stdin, así que no
@@ -59,9 +62,29 @@ la bandeja y `AIUsage.exe --settings` los Ajustes. Una segunda instancia sin opc
 ## Pruebas
 
 ```bash
-(cd core && cargo test)               # snapshot, fetcher, almacén, geometría
-(cd ui && npm test)                   # lógica y plantillas (node --test, TZ=Europe/Madrid)
+(cd core && cargo test)                                   # 42: snapshot, fetcher, almacén, geometría, decisiones de ventana
+(cd ui && npm test)                                       # 78: lógica, plantillas, ajustes e interacción (node --test)
+(cd fetcher && python3 -m unittest discover -s .)         # 23: fetcher de Python (solo stdlib)
+(cd tools/icongen && cargo test)                          # 3: iconos
 ```
+
+`src-tauri` es solo pegamento con Tauri: sus decisiones viven en `usage-core` (con tests) porque
+Tauri no compila en este WSL sin las librerías GTK del sistema.
+
+### Calidad (skill ub-mode)
+
+Herramientas de Robert C. Martin en `~/.local/share/ub-tools` (lanzadores en `~/.local/bin`):
+
+```bash
+crapper core/src ui/js fetcher tools/icongen/src   # CRAP con cobertura real; todas <= 9
+crapper --no-coverage src-tauri/src                 # solo complejidad (CC máx. 8)
+mutator core/src ui/js fetcher tools/icongen/src    # mutación: 100 % de mutantes cubiertos eliminados
+dryer core/src src-tauri/src fetcher                # duplicados (dryer no lee .js: copiar ui/js como .ts)
+```
+
+- Python mide cobertura con `fetcher/.venv` (`python3 -m venv fetcher/.venv && fetcher/.venv/bin/pip install coverage`).
+- Las herramientas necesitan `tree-sitter-language-pack<2` en sus `.venv` (la 2.x cambió su API).
+- Los resultados van a `.metrics/` y `target/` (ignorados en git).
 
 Verificación en Windows con la app real: lanzarla con depuración remota de WebView2 y evaluar JS en
 cada ventana desde WSL (requiere red WSL en modo *mirrored*):
