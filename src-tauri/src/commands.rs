@@ -7,6 +7,7 @@ use tauri::image::Image;
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_notification::NotificationExt as _;
+use usage_core::appearance::Appearance;
 
 type CmdResult<T> = Result<T, String>;
 
@@ -48,7 +49,7 @@ pub fn fit_window(window: WebviewWindow, width: f64, height: f64) -> CmdResult<(
 
 #[tauri::command]
 pub fn apply_appearance(window: WebviewWindow, blur: bool, shadow: bool, radius: u32, pinned: bool) -> CmdResult<()> {
-    windows::apply_appearance(&window, blur, shadow, radius, pinned).map_err(err)
+    windows::apply_appearance(&window, Appearance { blur, shadow, radius, pinned }).map_err(err)
 }
 
 #[tauri::command]

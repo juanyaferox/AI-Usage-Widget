@@ -105,3 +105,29 @@ fn previous_data_is_only_taken_from_the_same_provider() {
     assert!(merged.providers[0].groups.is_empty(), "no hereda los grupos de Antigravity");
     assert!(!merged.providers[0].stale);
 }
+
+mod usage_state {
+    use super::*;
+    use usage_core::usage_state::UsageState;
+
+    #[test]
+    fn a_successful_fetch_stores_the_merged_snapshot_and_clears_the_error() {
+        let mut state = UsageState { snapshot: None, error: Some("antes".into()), fetching: true };
+        state.finish(Ok(parse_output(one_line(REAL).as_bytes()).unwrap()));
+        assert!(!state.fetching);
+        assert_eq!(state.error, None);
+        let ok = state.snapshot.clone().unwrap();
+        state.finish(Ok(parse_output(claude_error("429").as_bytes()).unwrap()));
+        let claude = &state.snapshot.as_ref().unwrap().providers[0];
+        assert!(claude.stale, "conserva los datos anteriores");
+        assert_eq!(claude.groups, ok.providers[0].groups);
+    }
+
+    #[test]
+    fn a_failed_fetch_keeps_the_last_snapshot_and_reports_why() {
+        let snap = parse_output(one_line(REAL).as_bytes()).unwrap();
+        let mut state = UsageState { snapshot: Some(snap.clone()), error: None, fetching: true };
+        state.finish(Err("WSL no respondió".into()));
+        assert_eq!(state, UsageState { snapshot: Some(snap), error: Some("WSL no respondió".into()), fetching: false });
+    }
+}

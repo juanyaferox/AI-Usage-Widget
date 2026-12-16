@@ -1,33 +1,15 @@
 //! Estado compartido de la app. Cada dato tiene un único escritor:
 //! el poller escribe `usage`, `update_settings` escribe los ajustes y los
 //! eventos de ventana escriben `window_state`.
-use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Instant;
 use tokio::sync::Notify;
+use usage_core::appearance::Appearance;
 use usage_core::placement::Rect;
-use usage_core::snapshot::Snapshot;
 use usage_core::store::JsonStore;
-
-/// Lo que ven las ventanas: último snapshot válido, último error global y si hay
-/// una consulta en curso.
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct UsageState {
-    pub snapshot: Option<Snapshot>,
-    pub error: Option<String>,
-    pub fetching: bool,
-}
-
-/// Aspecto nativo aplicado a una ventana (para no repetir llamadas a DWM).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Appearance {
-    pub blur: bool,
-    pub shadow: bool,
-    pub radius: u32,
-    pub pinned: bool,
-}
+pub use usage_core::usage_state::UsageState;
 
 pub struct Shared {
     pub usage: Mutex<UsageState>,

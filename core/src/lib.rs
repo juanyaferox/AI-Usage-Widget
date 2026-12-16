@@ -1,4 +1,10 @@
+pub mod appearance;
 pub mod fetcher;
+pub mod launch;
+pub mod menu;
+pub mod panel;
 pub mod placement;
 pub mod snapshot;
 pub mod store;
+pub mod usage_state;
+pub mod window_state;

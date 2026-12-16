@@ -40,3 +40,12 @@ pub fn clamp_into(pos: (i32, i32), size: (i32, i32), work: Rect) -> (i32, i32) {
     let y = pos.1.clamp(work.y, (work.bottom() - size.1).max(work.y));
     (x, y)
 }
+
+/// Posición inicial del widget: donde se dejó (devuelta a la pantalla si hace
+/// falta) o, la primera vez, arriba a la derecha con un margen.
+pub fn initial_widget_origin(saved: Option<(i32, i32)>, size: (i32, i32), work: Rect, margin: i32) -> (i32, i32) {
+    match saved {
+        Some(pos) => clamp_into(pos, size, work),
+        None => (work.right() - size.0 - margin, work.y + margin),
+    }
+}
