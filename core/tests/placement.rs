@@ -1,0 +1,36 @@
+use usage_core::placement::{clamp_into, popup_origin, Rect};
+
+// Pantalla 1920x1080 con barra de tareas de 48 px abajo.
+const WORK: Rect = Rect { x: 0, y: 0, w: 1920, h: 1032 };
+
+#[test]
+fn popup_sits_above_a_bottom_taskbar_centred_on_the_icon() {
+    let icon = Rect { x: 1700, y: 1040, w: 32, h: 32 };
+    assert_eq!(popup_origin(icon, (320, 400), WORK, 12), (1556, 620));
+}
+
+#[test]
+fn popup_never_leaves_the_work_area_on_the_right() {
+    let icon = Rect { x: 1880, y: 1040, w: 32, h: 32 };
+    assert_eq!(popup_origin(icon, (320, 400), WORK, 12), (1588, 620));
+}
+
+#[test]
+fn popup_goes_below_a_top_taskbar() {
+    let work = Rect { x: 0, y: 48, w: 1920, h: 1032 };
+    let icon = Rect { x: 1700, y: 8, w: 32, h: 32 };
+    assert_eq!(popup_origin(icon, (320, 400), work, 12), (1556, 60));
+}
+
+#[test]
+fn popup_sits_left_of_a_right_taskbar() {
+    let work = Rect { x: 0, y: 0, w: 1872, h: 1080 };
+    let icon = Rect { x: 1880, y: 900, w: 32, h: 32 };
+    assert_eq!(popup_origin(icon, (320, 400), work, 12), (1540, 668));
+}
+
+#[test]
+fn clamp_brings_an_offscreen_window_back() {
+    assert_eq!(clamp_into((2500, -40), (340, 300), WORK), (1580, 0));
+    assert_eq!(clamp_into((100, 200), (340, 300), WORK), (100, 200));
+}
