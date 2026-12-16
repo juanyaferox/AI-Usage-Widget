@@ -6,7 +6,7 @@ Runs inside WSL and prints a single normalized JSON snapshot on stdout:
 {
   "fetched_at": "2026-12-16T11:40:00Z",
   "providers": [
-    {"id": "claude", "name": "Claude", "plan": "pro", "status": "ok", "error": null,
+    {"id": "claude", "name": "Claude", "plan": "pro", "error": null,
      "groups": [{"id": "claude", "name": null, "buckets": [
         {"id": "claude-5h", "window": "5h", "remaining": 97.9, "resets_at": "..."}]}]},
     ...
@@ -48,7 +48,6 @@ def provider(pid, name, groups=None, error=None, plan=None):
         "id": pid,
         "name": name,
         "plan": plan,
-        "status": "error" if error else "ok",
         "error": error,
         "groups": groups or [],
     }

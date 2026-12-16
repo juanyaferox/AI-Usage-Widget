@@ -3,3 +3,4 @@
 /tools/*/target/
 node_modules/
 *.log
+/core/target/
