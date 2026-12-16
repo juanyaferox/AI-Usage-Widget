@@ -1,0 +1,11 @@
+[package]
+name = "icongen"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Genera los iconos de src-tauri/icons a partir del icono A (anillo + chispa)"
+
+[dependencies]
+resvg = "0.45"
+
+[workspace]
