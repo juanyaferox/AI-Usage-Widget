@@ -2,7 +2,7 @@
 use crate::state::Shared;
 use crate::windows;
 use std::sync::Arc;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Runtime};
 use usage_core::menu::MenuAction;
@@ -10,7 +10,7 @@ use usage_core::placement::Rect;
 
 pub const ID: &str = "main";
 
-pub fn create(app: &AppHandle) -> tauri::Result<()> {
+pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let builder = TrayIconBuilder::with_id(ID)
         .tooltip("AI Usage")
         .menu(&build_menu(app)?)
@@ -24,23 +24,26 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     builder.build(app).map(|_| ())
 }
 
+/// Menú contextual: las acciones en su orden, con un separador antes de Salir.
+/// El id de cada elemento es su etiqueta (ver `on_menu`).
 fn build_menu<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
-    let menu = Menu::new(app)?;
-    for action in MenuAction::ALL {
-        if action == MenuAction::Quit {
-            menu.append(&PredefinedMenuItem::separator(app)?)?;
-        }
-        menu.append(&MenuItem::with_id(app, action.label(), action.label(), true, None::<&str>)?)?;
-    }
-    Ok(menu)
+    let [toggle, refresh, settings, quit] = MenuAction::ALL;
+    MenuBuilder::new(app)
+        .text(toggle.label(), toggle.label())
+        .text(refresh.label(), refresh.label())
+        .text(settings.label(), settings.label())
+        .separator()
+        .text(quit.label(), quit.label())
+        .build()
 }
 
-fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
+/// Elemento del menú contextual elegido (su id es la etiqueta).
+pub fn on_menu<R: Runtime>(app: &AppHandle<R>, id: &str) {
     let _ = match MenuAction::from_label(id) {
         Some(MenuAction::ToggleWidget) => windows::toggle_widget(app),
         Some(MenuAction::Refresh) => Ok(app.state::<Arc<Shared>>().refresh.notify_one()),
         Some(MenuAction::Settings) => windows::open_settings(app),
-        Some(MenuAction::Quit) => Ok(app.exit(0)),
+        Some(MenuAction::Quit) => Ok(crate::commands::quit(app.clone())),
         None => Ok(()),
     };
 }

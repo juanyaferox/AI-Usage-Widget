@@ -38,12 +38,12 @@ fn widget_state<R: Runtime>(app: &AppHandle<R>) -> WidgetState {
 }
 
 /// Área de trabajo del monitor que contiene el punto, o la del principal.
-fn work_area_at<R: Runtime>(app: &AppHandle<R>, x: i32, y: i32) -> Option<Rect> {
-    let monitor = app
+fn work_area_at<R: Runtime>(window: &WebviewWindow<R>, x: i32, y: i32) -> Option<Rect> {
+    let monitor = window
         .monitor_from_point(x as f64, y as f64)
         .ok()
         .flatten()
-        .or_else(|| app.primary_monitor().ok().flatten())?;
+        .or_else(|| window.primary_monitor().ok().flatten())?;
     Some(work_rect(&monitor))
 }
 
@@ -70,7 +70,7 @@ pub fn create_widget<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWin
 fn place_widget<R: Runtime>(window: &WebviewWindow<R>, state: WidgetState) -> tauri::Result<()> {
     // Sin posición guardada, (0, 0) está siempre en el monitor principal.
     let (x, y) = state.position.unwrap_or_default();
-    let Some(work) = work_area_at(window.app_handle(), x, y) else { return Ok(()) };
+    let Some(work) = work_area_at(window, x, y) else { return Ok(()) };
     let margin = (WIDGET_MARGIN * window.scale_factor()?) as i32;
     let (x, y) = initial_widget_origin(state.position, outer_size(window)?, work, margin);
     window.set_position(PhysicalPosition::new(x, y))
@@ -149,7 +149,8 @@ pub fn handle_launch<R: Runtime>(app: &AppHandle<R>, launch: Launch) -> bool {
 
 /// Sin clic no hay icono de referencia: el panel se ancla a la esquina inferior derecha.
 fn open_panel_at_corner<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let Some(work) = app.primary_monitor()?.map(|m| work_rect(&m)) else { return Ok(()) };
+    let Some(panel) = app.get_webview_window(TRAY) else { return Ok(()) };
+    let Some(work) = panel.primary_monitor()?.map(|m| work_rect(&m)) else { return Ok(()) };
     toggle_tray_panel(app, Rect { x: work.x + work.w - 2, y: work.y + work.h - 2, w: 1, h: 1 })
 }
 
@@ -179,7 +180,7 @@ pub fn tray_panel_lost_focus<R: Runtime>(window: &tauri::Window<R>) {
 fn place_tray_panel<R: Runtime>(panel: &WebviewWindow<R>) -> tauri::Result<()> {
     let app = panel.app_handle();
     let Some(icon) = *shared(app).tray_anchor.lock().expect("tray") else { return Ok(()) };
-    let Some(work) = work_area_at(app, icon.x + icon.w / 2, icon.y + icon.h / 2) else { return Ok(()) };
+    let Some(work) = work_area_at(panel, icon.x + icon.w / 2, icon.y + icon.h / 2) else { return Ok(()) };
     let margin = (PANEL_MARGIN * panel.scale_factor()?) as i32;
     let (x, y) = popup_origin(icon, outer_size(panel)?, work, margin);
     panel.set_position(PhysicalPosition::new(x, y))
@@ -196,7 +197,7 @@ pub fn fit<R: Runtime>(window: &WebviewWindow<R>, width: f64, height: f64) -> ta
 
 fn keep_on_screen<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
     let pos = window.outer_position()?;
-    let Some(work) = work_area_at(window.app_handle(), pos.x, pos.y) else { return Ok(()) };
+    let Some(work) = work_area_at(window, pos.x, pos.y) else { return Ok(()) };
     let (x, y) = clamp_into((pos.x, pos.y), outer_size(window)?, work);
     window.set_position(PhysicalPosition::new(x, y))
 }

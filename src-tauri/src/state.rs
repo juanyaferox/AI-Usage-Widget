@@ -2,7 +2,7 @@
 //! el poller escribe `usage`, `update_settings` escribe los ajustes y los
 //! eventos de ventana escriben `window_state`.
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
 use tokio::sync::Notify;
@@ -26,10 +26,12 @@ pub struct Shared {
     pub appearance: Mutex<HashMap<String, Appearance>>,
     /// Contador para guardar la posición del widget solo al terminar de moverlo.
     pub move_generation: Mutex<u64>,
+    /// Carpeta del log de diagnóstico.
+    pub log_dir: PathBuf,
 }
 
 impl Shared {
-    pub fn new(config_dir: &Path) -> Self {
+    pub fn new(config_dir: &Path, log_dir: &Path) -> Self {
         Self {
             usage: Mutex::new(UsageState::default()),
             refresh: Notify::new(),
@@ -38,7 +40,8 @@ impl Shared {
             tray_anchor: Mutex::new(None),
             tray_hidden_at: Mutex::new(None),
             appearance: Mutex::new(HashMap::new()),
-            move_generation: Mutex::new(0),
+            move_generation: Mutex::default(),
+            log_dir: log_dir.to_path_buf(),
         }
     }
 
