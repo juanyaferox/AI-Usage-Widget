@@ -21,26 +21,17 @@ impl Rect {
     }
 }
 
-/// Esquina superior izquierda del panel de la bandeja: pegado a la barra de
-/// tareas (deducida comparando el icono con el área de trabajo) y centrado en el icono.
+/// Esquina superior izquierda del panel de la bandeja, centrado en el icono y
+/// dentro del área de trabajo. Con la barra de tareas a un lado se centra en la
+/// altura del icono; si no (abajo, arriba u ocultación automática), va encima del icono
+/// y el recorte lo pega al borde que toca.
 pub fn popup_origin(icon: Rect, size: (i32, i32), work: Rect, margin: i32) -> (i32, i32) {
     let (w, h) = size;
     let (cx, cy) = icon.centre();
-    let along_x = (cx - w / 2).clamp(work.x + margin, (work.right() - w - margin).max(work.x + margin));
-    let along_y = (cy - h / 2).clamp(work.y + margin, (work.bottom() - h - margin).max(work.y + margin));
-    if icon.y >= work.bottom() {
-        (along_x, work.bottom() - h - margin)
-    } else if icon.bottom() <= work.y {
-        (along_x, work.y + margin)
-    } else if icon.x >= work.right() {
-        (work.right() - w - margin, along_y)
-    } else if icon.right() <= work.x {
-        (work.x + margin, along_y)
-    } else {
-        // Barra en ocultación automática: el icono cae dentro del área; encima de él.
-        let above = (icon.y - h - margin).clamp(work.y + margin, (work.bottom() - h - margin).max(work.y + margin));
-        (along_x, above)
-    }
+    let fit = |v: i32, start: i32, end: i32, len: i32| v.clamp(start + margin, (end - len - margin).max(start + margin));
+    let on_side = icon.x >= work.right() || icon.right() <= work.x;
+    let y = if on_side { cy - h / 2 } else { icon.y - h - margin };
+    (fit(cx - w / 2, work.x, work.right(), w), fit(y, work.y, work.bottom(), h))
 }
 
 /// Mueve `pos` lo justo para que una ventana de `size` quede dentro de `work`.

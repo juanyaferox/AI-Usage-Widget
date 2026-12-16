@@ -5,7 +5,7 @@
 use crate::snapshot::{parse_output, ParseError, Snapshot};
 use std::fmt;
 use std::io::{Read, Write};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -15,21 +15,20 @@ pub const SCRIPT: &str = include_str!("../../fetcher/fetch_usage.py");
 /// Shell de login para que `agy` y `python3` tengan el mismo PATH que en la terminal.
 const SHELL_ARGS: [&str; 3] = ["bash", "-lc", "exec python3 -"];
 
+/// Argumentos de `wsl.exe`: distro indicada (si no está vacía) y shell de login.
+pub fn wsl_args(distro: Option<&str>) -> Vec<&str> {
+    let distro = distro.map(str::trim).filter(|d| !d.is_empty());
+    let select = distro.map(|d| vec!["-d", d]).unwrap_or_default();
+    select.into_iter().chain(["-e"]).chain(SHELL_ARGS).collect()
+}
+
 /// Comando que lanza el fetcher. En Windows pasa por `wsl.exe` (distro por
 /// defecto o la indicada); en Linux se ejecuta directamente (desarrollo).
 pub fn fetch_command(distro: Option<&str>) -> Command {
-    if cfg!(windows) {
-        let mut cmd = Command::new("wsl.exe");
-        if let Some(d) = distro.filter(|d| !d.trim().is_empty()) {
-            cmd.args(["-d", d.trim()]);
-        }
-        cmd.arg("-e").args(SHELL_ARGS);
-        cmd
-    } else {
-        let mut cmd = Command::new(SHELL_ARGS[0]);
-        cmd.args(&SHELL_ARGS[1..]);
-        cmd
-    }
+    let (program, args) = if cfg!(windows) { ("wsl.exe", wsl_args(distro)) } else { (SHELL_ARGS[0], SHELL_ARGS[1..].to_vec()) };
+    let mut cmd = Command::new(program);
+    cmd.args(args);
+    cmd
 }
 
 #[derive(Debug)]
@@ -73,27 +72,35 @@ pub fn run(mut cmd: Command, script: &str, timeout: Duration) -> Result<Snapshot
     let stdout = drain(child.stdout.take().expect("stdout con pipe"));
     let stderr = drain(child.stderr.take().expect("stderr con pipe"));
 
+    let status = wait_with_timeout(&mut child, timeout)?;
+    let stdout = stdout.join().unwrap_or_default();
+    let stderr = stderr.join().unwrap_or_default();
+    outcome(status, &stdout, &stderr)
+}
+
+/// Espera a que termine; si pasa `timeout`, lo mata.
+fn wait_with_timeout(child: &mut Child, timeout: Duration) -> Result<ExitStatus, FetchError> {
     let deadline = Instant::now() + timeout;
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if Instant::now() >= deadline => {
+    loop {
+        match child.try_wait().map_err(|e| FetchError::Spawn(e.to_string()))? {
+            Some(status) => return Ok(status),
+            None if Instant::now() >= deadline => {
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(FetchError::Timeout(timeout));
             }
-            Ok(None) => thread::sleep(Duration::from_millis(50)),
-            Err(e) => return Err(FetchError::Spawn(e.to_string())),
+            None => thread::sleep(Duration::from_millis(50)),
         }
-    };
-    let stdout = stdout.join().unwrap_or_default();
-    let stderr = stderr.join().unwrap_or_default();
+    }
+}
 
-    match parse_output(&stdout) {
+/// Snapshot si la salida lo contiene; si no, el error con lo que dijo el proceso.
+fn outcome(status: ExitStatus, stdout: &[u8], stderr: &[u8]) -> Result<Snapshot, FetchError> {
+    match parse_output(stdout) {
         Ok(snapshot) => Ok(snapshot),
         Err(_) if !status.success() => Err(FetchError::Failed {
             code: status.code(),
-            output: first_non_empty(&[decode_console(&stderr), decode_console(&stdout)]),
+            output: first_non_empty(&[decode_console(stderr), decode_console(stdout)]),
         }),
         Err(e) => Err(FetchError::Parse(e)),
     }

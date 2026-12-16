@@ -42,3 +42,30 @@ fn with_an_autohide_taskbar_the_popup_sits_above_the_icon() {
     let icon = Rect { x: 2300, y: 1400, w: 32, h: 32 };
     assert_eq!(popup_origin(icon, (400, 500), work, 15), (2116, 885));
 }
+
+#[test]
+fn popup_sits_right_of_a_left_taskbar() {
+    let work = Rect { x: 48, y: 0, w: 1872, h: 1080 };
+    let icon = Rect { x: 8, y: 900, w: 32, h: 32 };
+    assert_eq!(popup_origin(icon, (320, 400), work, 12), (60, 668));
+}
+
+#[test]
+fn on_a_side_taskbar_the_popup_is_centred_on_the_icon_height() {
+    let work = Rect { x: 0, y: 0, w: 1872, h: 1080 };
+    let icon = Rect { x: 1880, y: 300, w: 32, h: 32 };
+    assert_eq!(popup_origin(icon, (320, 400), work, 12), (1540, 116));
+}
+
+#[test]
+fn clamp_lifts_a_window_that_hangs_below_the_work_area() {
+    assert_eq!(clamp_into((100, 1000), (340, 300), WORK), (100, 732));
+}
+
+#[test]
+fn an_icon_touching_the_edge_of_a_side_taskbar_still_centres_the_popup() {
+    let right = Rect { x: 0, y: 0, w: 1872, h: 1080 };
+    assert_eq!(popup_origin(Rect { x: 1872, y: 300, w: 32, h: 32 }, (320, 400), right, 12), (1540, 116));
+    let left = Rect { x: 48, y: 0, w: 1872, h: 1080 };
+    assert_eq!(popup_origin(Rect { x: 16, y: 300, w: 32, h: 32 }, (320, 400), left, 12), (60, 116));
+}

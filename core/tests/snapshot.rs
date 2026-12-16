@@ -84,3 +84,24 @@ fn error_without_previous_data_stays_empty() {
     assert!(merged.providers[0].groups.is_empty());
     assert!(!merged.providers[0].stale);
 }
+
+#[test]
+fn a_provider_that_reports_data_is_never_replaced() {
+    let prev = parse_output(one_line(REAL).as_bytes()).unwrap();
+    let mut next = prev.clone();
+    next.providers[0].error = Some("aviso".into());
+    next.providers[0].groups[0].buckets[0].remaining = 1.0;
+    let merged = merge_stale(Some(&prev), next.clone());
+    assert_eq!(merged, next);
+    assert!(!merged.providers[0].stale);
+}
+
+#[test]
+fn previous_data_is_only_taken_from_the_same_provider() {
+    let mut prev = parse_output(one_line(REAL).as_bytes()).unwrap();
+    prev.providers[0].groups.clear();
+    let next = parse_output(claude_error("429").as_bytes()).unwrap();
+    let merged = merge_stale(Some(&prev), next);
+    assert!(merged.providers[0].groups.is_empty(), "no hereda los grupos de Antigravity");
+    assert!(!merged.providers[0].stale);
+}

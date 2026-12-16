@@ -49,3 +49,27 @@ fn decodes_utf16_messages_printed_by_wsl_exe() {
     assert_eq!(decode_console(&utf16), "Sin distribución");
     assert_eq!(decode_console("hola\n".as_bytes()), "hola");
 }
+
+#[test]
+fn on_windows_the_fetcher_runs_through_a_wsl_login_shell() {
+    use usage_core::fetcher::wsl_args;
+    assert_eq!(wsl_args(None), ["-e", "bash", "-lc", "exec python3 -"]);
+    assert_eq!(wsl_args(Some("  ")), ["-e", "bash", "-lc", "exec python3 -"]);
+    assert_eq!(wsl_args(Some(" Ubuntu-24.04 ")), ["-d", "Ubuntu-24.04", "-e", "bash", "-lc", "exec python3 -"]);
+}
+
+#[cfg(not(windows))]
+#[test]
+fn outside_windows_the_fetcher_runs_in_a_local_login_shell() {
+    use usage_core::fetcher::fetch_command;
+    let cmd = fetch_command(Some("Ubuntu"));
+    assert_eq!(cmd.get_program(), "bash");
+    assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["-lc", "exec python3 -"]);
+}
+
+#[test]
+fn every_failure_has_a_readable_message() {
+    assert_eq!(FetchError::Spawn("no existe".into()).to_string(), "No se pudo ejecutar WSL: no existe");
+    assert_eq!(FetchError::Timeout(Duration::from_secs(90)).to_string(), "WSL no respondió en 90 s");
+    assert_eq!(FetchError::Failed { code: None, output: "x".into() }.to_string(), "El fetcher terminó con código ?: x");
+}
