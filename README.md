@@ -56,6 +56,15 @@ scripts/deploy.sh --no-run   # compila y copia
 
 La ruta de despliegue es estable porque la usa el arranque automático (`HKCU\...\Run`).
 
+Para compilar y probar `src-tauri` también en Linux (WSL, Ubuntu 24.04) hacen falta las librerías de
+sistema de Tauri:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev \
+  libayatana-appindicator3-dev librsvg2-dev pkg-config
+(cd src-tauri && cargo build && cargo test)
+```
+
 Opciones de línea de comandos (útiles para accesos directos): `AIUsage.exe --panel` abre el panel de
 la bandeja y `AIUsage.exe --settings` los Ajustes. Una segunda instancia sin opciones muestra el widget.
 
@@ -68,8 +77,9 @@ la bandeja y `AIUsage.exe --settings` los Ajustes. Una segunda instancia sin opc
 (cd tools/icongen && cargo test)                          # 3: iconos
 ```
 
-`src-tauri` es solo pegamento con Tauri: sus decisiones viven en `usage-core` (con tests) porque
-Tauri no compila en este WSL sin las librerías GTK del sistema.
+`src-tauri` es solo pegamento con Tauri: sus decisiones viven en `usage-core` (con tests). Con las
+librerías de sistema de arriba compila en Linux y `crapper` ya mide su cobertura; todavía no tiene
+tests propios (pendiente: probarlo con el runtime simulado de Tauri).
 
 ### Calidad (skill ub-mode)
 
@@ -77,7 +87,7 @@ Herramientas de Robert C. Martin en `~/.local/share/ub-tools` (lanzadores en `~/
 
 ```bash
 crapper core/src ui/js fetcher tools/icongen/src   # CRAP con cobertura real; todas <= 9
-crapper --no-coverage src-tauri/src                 # solo complejidad (CC máx. 8)
+crapper src-tauri/src                               # cobertura medible en Linux; aún sin tests (CC máx. 8)
 mutator core/src ui/js fetcher tools/icongen/src    # mutación: 100 % de mutantes cubiertos eliminados
 dryer core/src src-tauri/src fetcher                # duplicados (dryer no lee .js: copiar ui/js como .ts)
 ```
