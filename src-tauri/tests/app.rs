@@ -201,13 +201,18 @@ fn hiding_the_widget_is_remembered_for_the_next_start() {
 }
 
 #[test]
-fn the_settings_window_opens_once() {
+fn the_settings_window_opens_once_and_reopens_after_closing() {
     let h = Harness::new();
     assert!(h.app.get_webview_window(windows::SETTINGS).is_none());
-    h.invoke("open_settings", json!({})).unwrap();
+    // Debe ser `async` (fuera del hilo de WebView2) para no bloquearse en Windows.
+    tauri::async_runtime::block_on(ai_usage::commands::open_settings(h.app.handle().clone())).unwrap();
     h.invoke("open_settings", json!({})).unwrap();
     let labels: Vec<String> = h.app.webview_windows().into_keys().collect();
     assert_eq!(labels.iter().filter(|l| *l == windows::SETTINGS).count(), 1);
+    h.app.get_webview_window(windows::SETTINGS).unwrap().close().unwrap();
+    assert!(h.app.get_webview_window(windows::WIDGET).is_some(), "cerrar Ajustes no cierra el widget");
+    h.invoke("open_settings", json!({})).unwrap();
+    assert!(h.app.get_webview_window(windows::SETTINGS).is_some());
 }
 
 #[test]

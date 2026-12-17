@@ -90,8 +90,9 @@ pub fn set_autostart<R: Runtime>(app: AppHandle<R>, enabled: bool) -> CmdResult<
     launcher.is_enabled().map_err(err)
 }
 
+/// `async` para crear la ventana fuera del hilo de WebView2 (síncrono bloquea en Windows).
 #[tauri::command]
-pub fn open_settings<R: Runtime>(app: AppHandle<R>) -> CmdResult<()> {
+pub async fn open_settings<R: Runtime>(app: AppHandle<R>) -> CmdResult<()> {
     windows::open_settings(&app).map_err(err)
 }
 

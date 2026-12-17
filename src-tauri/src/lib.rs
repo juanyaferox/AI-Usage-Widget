@@ -16,9 +16,12 @@ use usage_core::launch::Launch;
 
 /// Una segunda instancia abre lo que pida (`--panel`, `--settings`) o trae el widget.
 fn second_instance(app: &AppHandle, args: Vec<String>, _cwd: String) {
-    if !windows::handle_launch(app, Launch::from_args(&args)) {
-        let _ = windows::set_widget_visible(app, true);
-    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if !windows::handle_launch(&app, Launch::from_args(&args)) {
+            let _ = windows::set_widget_visible(&app, true);
+        }
+    });
 }
 
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {

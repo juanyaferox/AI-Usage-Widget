@@ -95,20 +95,27 @@ pub fn create_tray_panel<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Webvie
     Ok(panel)
 }
 
+fn show_window<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
+    window.unminimize()?;
+    window.show()?;
+    window.set_focus()
+}
+
 pub fn open_settings<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if let Some(w) = app.get_webview_window(SETTINGS) {
-        w.unminimize()?;
-        w.show()?;
-        return w.set_focus();
+        return show_window(&w);
     }
-    WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App("settings.html".into()))
+    match WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App("settings.html".into()))
         .title("Ajustes · AI Usage")
         .inner_size(1200.0, 800.0)
         .min_inner_size(760.0, 520.0)
         .theme(Some(Theme::Dark))
         .center()
-        .build()?
-        .set_focus()
+        .build()
+    {
+        Ok(w) => w.set_focus(),
+        Err(e) => app.get_webview_window(SETTINGS).map_or(Err(e), |w| show_window(&w)),
+    }
 }
 
 /// Muestra el widget si el usuario no lo dejó oculto (lo llama la UI tras el primer pintado).
@@ -122,8 +129,8 @@ pub fn widget_ready<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 pub fn set_widget_visible<R: Runtime>(app: &AppHandle<R>, visible: bool) -> tauri::Result<()> {
     let Some(w) = app.get_webview_window(WIDGET) else { return Ok(()) };
     if visible {
-        w.show()?;
-        w.set_focus()?;
+        show_window(&w)?;
+        let _ = keep_on_screen(&w);
     } else {
         w.hide()?;
     }
@@ -227,7 +234,9 @@ fn apply_dwm<R: Runtime>(window: &WebviewWindow<R>, todo: Changes) -> tauri::Res
 pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
     match (window.label(), event) {
         (TRAY, WindowEvent::Focused(false)) => tray_panel_lost_focus(window),
-        (WIDGET, WindowEvent::Moved(pos)) => widget_moved(window.app_handle(), *pos),
+        (WIDGET, WindowEvent::Moved(pos)) if !window.is_minimized().unwrap_or(false) => {
+            widget_moved(window.app_handle(), *pos)
+        }
         // Cerrar el widget o el panel (Alt+F4) solo los oculta; la app sigue en la bandeja.
         (WIDGET | TRAY, WindowEvent::CloseRequested { api, .. }) => {
             api.prevent_close();

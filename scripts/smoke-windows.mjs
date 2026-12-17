@@ -13,7 +13,7 @@ import { evaluate, pages } from './cdp.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PS = '/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe';
-const ps = command => execFileSync(PS, ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim();
+const ps = command => execFileSync(PS, ['-NoProfile', '-InputFormat', 'None', '-Command', command], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const winPath = linux => execFileSync('wslpath', ['-w', linux], { encoding: 'utf8' }).trim();
 const linuxPath = win => execFileSync('wslpath', [win], { encoding: 'utf8' }).trim();
 
@@ -24,12 +24,34 @@ const STATE = join(APPDATA, 'dev.ferox.aiusage/window-state.json');
 const LOG = join(LOCALAPPDATA, 'dev.ferox.aiusage/logs/aiusage.log');
 const INSPECT = winPath(join(HERE, 'windows/inspect.ps1'));
 
-const windows = () => JSON.parse(execFileSync(PS, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', INSPECT], { encoding: 'utf8' }));
+const windows = () => JSON.parse(execFileSync(PS, ['-NoProfile', '-InputFormat', 'None', '-ExecutionPolicy', 'Bypass', '-File', INSPECT], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
 const titled = (list, title) => list.filter(w => w.title === title);
 const readJson = path => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {});
 const logLines = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').split('\n').filter(Boolean).length : 0);
-const invoke = (cmd, args) => evaluate('widget', `window.__TAURI__.core.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
-const second = flag => spawnSync(EXE, [flag]);
+const invokeOn = (page, cmd, args) => evaluate(page, `window.__TAURI__.core.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
+const invoke = (cmd, args) => invokeOn('widget', cmd, args);
+const second = flag => spawnSync(EXE, [flag], { timeout: 6000 });
+const withTimeout = (promise, ms) => Promise.race([
+  promise.then(() => true),
+  sleep(ms).then(() => false),
+]);
+const closeSettings = () => ps(`
+Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices;
+public class CloseSettingsWin {
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc cb, IntPtr l);
+  [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+}
+"@
+[CloseSettingsWin]::EnumWindows({ param($h, $l)
+  $sb = New-Object System.Text.StringBuilder 256
+  [CloseSettingsWin]::GetWindowText($h, $sb, 256) | Out-Null
+  if ($sb.ToString().StartsWith("Ajustes")) { [CloseSettingsWin]::PostMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+  return $true
+}, [IntPtr]::Zero) | Out-Null
+`);
 
 let failures = 0;
 function check(name, ok, detail = '') {
@@ -78,16 +100,36 @@ second('--panel');
 await sleep(1200);
 check('--panel otra vez lo cierra', titled(windows(), 'AI Usage').length === 1);
 
-second('--settings');
-await sleep(2500);
-check('--settings abre los Ajustes', windows().some(w => w.title.startsWith('Ajustes')));
+const settingsRendered = () => until(async () => (await pages()).some(p => p.url.endsWith('/settings.html'))
+  && await evaluate('settings', "document.querySelectorAll('#controls details').length > 0 && document.querySelector('#pv-widget').innerHTML.length > 0"), 6000);
 
-await invoke('update_settings', { patch: { pinned: true } });
-await sleep(800);
-check('fijar lo pone siempre visible', titled(windows(), 'AI Usage')[0]?.topmost === true);
-await invoke('update_settings', { patch: { pinned: Boolean(settingsBefore.pinned) } });
-await sleep(800);
-check('desfijar lo devuelve a su sitio', titled(windows(), 'AI Usage')[0]?.topmost === Boolean(settingsBefore.pinned));
+const openedFromWidget = await withTimeout(invoke('open_settings', {}), 4000);
+check('el botón de Ajustes responde sin bloquearse', openedFromWidget);
+check('Ajustes carga y pinta sus controles', openedFromWidget && await settingsRendered());
+closeSettings();
+const closedCleanly = await until(async () => !windows().some(w => w.title.startsWith('Ajustes')), 4000);
+check('cerrar Ajustes solo cierra Ajustes y deja el widget vivo', closedCleanly && titled(windows(), 'AI Usage').length === 1);
+
+if (closedCleanly) {
+  const openedFromTray = await withTimeout(invokeOn('tray', 'open_settings', {}), 4000);
+  check('Ajustes desde el panel de bandeja vuelve a abrir y pintar', openedFromTray && await settingsRendered());
+  closeSettings();
+  await until(async () => !windows().some(w => w.title.startsWith('Ajustes')), 4000);
+
+  second('--settings');
+  check('--settings abre y pinta los Ajustes', await settingsRendered());
+  closeSettings();
+  await until(async () => !windows().some(w => w.title.startsWith('Ajustes')), 4000);
+
+  await invoke('update_settings', { patch: { pinned: true } });
+  await sleep(800);
+  check('fijar lo pone siempre visible', titled(windows(), 'AI Usage')[0]?.topmost === true);
+  await invoke('update_settings', { patch: { pinned: Boolean(settingsBefore.pinned) } });
+  await sleep(800);
+  check('desfijar lo devuelve a su sitio', titled(windows(), 'AI Usage')[0]?.topmost === Boolean(settingsBefore.pinned));
+} else {
+  skip('comprobaciones tras cerrar Ajustes', 'la ventana de Ajustes quedó bloqueada');
+}
 
 check('el log no recibió errores', logLines() === logBefore, `${logLines() - logBefore} líneas nuevas`);
 

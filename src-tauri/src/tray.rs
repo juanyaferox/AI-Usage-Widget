@@ -15,7 +15,11 @@ pub fn create<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         .tooltip("AI Usage")
         .menu(&build_menu(app)?)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| on_menu(app, event.id.as_ref()))
+        .on_menu_event(|app, event| {
+            let app = app.clone();
+            let id = event.id.as_ref().to_owned();
+            tauri::async_runtime::spawn(async move { on_menu(&app, &id) });
+        })
         .on_tray_icon_event(|tray, event| on_icon_event(tray.app_handle(), event));
     let builder = match app.default_window_icon() {
         Some(icon) => builder.icon(icon.clone()),
