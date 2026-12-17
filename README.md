@@ -50,8 +50,8 @@ Requisitos: Rust con target `x86_64-pc-windows-msvc`, LLVM 18 en `~/.local/llvm1
 primera vez).
 
 ```bash
-scripts/deploy.sh            # compila, copia a %LOCALAPPDATA%\Programs\AIUsage\AIUsage.exe y lanza
-scripts/deploy.sh --no-run   # compila y copia
+scripts/deploy.sh            # compila, copia a %LOCALAPPDATA%\Programs\AIUsage\AIUsage.exe, crea el acceso directo en Inicio y lanza
+scripts/deploy.sh --no-run   # compila, copia y crea el acceso directo en Inicio
 ```
 
 La ruta de despliegue es estable porque la usa el arranque automático (`HKCU\...\Run`).
@@ -130,3 +130,7 @@ node scripts/cdp.mjs widget "document.body.innerText"
   radio (sin acrílico se respeta el radio elegido, incluida la píldora compacta).
 - Windows 11 coloca los iconos nuevos en el desbordamiento de la bandeja (`^`); arrástralo a la barra
   para tenerlo siempre visible.
+- En Windows, crear una ventana nueva (`WebviewWindowBuilder::build`) desde un comando síncrono o un
+  manejador de eventos en el hilo principal bloquea WebView2 (la ventana queda en blanco y no se
+  puede cerrar); por eso `open_settings` es `async` y el menú de la bandeja / segunda instancia
+  despachan en el runtime asíncrono.
