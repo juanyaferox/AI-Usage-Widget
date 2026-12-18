@@ -52,6 +52,13 @@ def shown_pct(value):
 ONE_IS_ZERO = {"antigravity"}
 
 
+def zero_quotas(buckets, windows):
+    """Deja a 0 % las cuotas de esas ventanas."""
+    for bucket in buckets:
+        if bucket["window"] in windows:
+            bucket["remaining"] = 0.0
+
+
 def apply_quota_rules(pid, groups):
     """Cuotas que se pueden consumir de verdad, no solo las que informa la fuente.
 
@@ -67,10 +74,7 @@ def apply_quota_rules(pid, groups):
         if pid in ONE_IS_ZERO and shown == 1:
             shown = 0
         if shown == 0:
-            weekly["remaining"] = 0.0
-            for bucket in buckets:
-                if bucket["window"] == "5h":
-                    bucket["remaining"] = 0.0
+            zero_quotas(buckets, ("weekly", "5h"))
     return groups
 
 

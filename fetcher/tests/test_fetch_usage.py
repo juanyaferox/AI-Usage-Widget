@@ -223,6 +223,16 @@ class AntigravityTests(unittest.TestCase):
         self.assertIn("no devolvio datos de cuota", p["error"])
 
 
+class QuotaRuleTests(unittest.TestCase):
+    def test_only_the_weekly_and_five_hour_windows_are_zeroed(self):
+        groups = [{"id": "g", "name": None, "buckets": [
+            {"id": "d", "window": "daily", "remaining": 55.0},
+            {"id": "h", "window": "5h", "remaining": 90.0},
+            {"id": "w", "window": "weekly", "remaining": 0.4}]}]
+        zeroed = fetch_usage.apply_quota_rules("claude", groups)
+        self.assertEqual([b["remaining"] for b in zeroed[0]["buckets"]], [55.0, 0.0, 0.0])
+
+
 class FindAgyTests(unittest.TestCase):
     def test_prefers_path(self):
         with mock.patch.object(fetch_usage.shutil, "which", return_value="/usr/bin/agy"):

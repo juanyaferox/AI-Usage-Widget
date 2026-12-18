@@ -77,7 +77,7 @@ la bandeja y `AIUsage.exe --settings` los Ajustes. Una segunda instancia sin opc
 ```bash
 (cd core && cargo test)                                   # 42: snapshot, fetcher, almacén, geometría, decisiones de ventana
 (cd ui && npm test)                                       # 78: lógica, plantillas, ajustes e interacción (node --test)
-(cd fetcher && python3 -m unittest discover -s .)         # 30: fetcher de Python (solo stdlib)
+(cd fetcher && python3 -m unittest discover -s .)         # 31: fetcher de Python (solo stdlib)
 (cd tools/icongen && cargo test)                          # 3: iconos
 (cd src-tauri && cargo test)                              # 17: comandos por IPC, menú, eventos, poller y log (Linux)
 node scripts/smoke-windows.mjs                            # humo en Windows real con la app desplegada
