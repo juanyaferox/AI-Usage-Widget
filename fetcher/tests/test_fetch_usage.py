@@ -116,6 +116,16 @@ class ClaudeTests(unittest.TestCase):
         p = self.fetch_with({"five_hour": {"resets_at": "x"}, "seven_day": None})
         self.assertIn("no devolvio datos de uso", p["error"])
 
+    def test_weekly_exhausted_zeroes_the_five_hour_quota(self):
+        self.valid_creds()
+        p = self.fetch_with({"five_hour": {"utilization": 4.0}, "seven_day": {"utilization": 100.0}})
+        self.assertEqual([b["remaining"] for b in p["groups"][0]["buckets"]], [0.0, 0.0])
+
+    def test_weekly_shown_as_one_percent_is_kept_for_claude(self):
+        self.valid_creds()
+        p = self.fetch_with({"five_hour": {"utilization": 4.0}, "seven_day": {"utilization": 99.2}})
+        self.assertEqual([b["remaining"] for b in p["groups"][0]["buckets"]], [96.0, 0.8])
+
     def test_http_errors_have_readable_messages(self):
         self.valid_creds()
         for code, text in ((401, "rechazo el token"), (403, "rechazo el token"), (429, "(429)"), (500, "Error HTTP 500")):
@@ -155,6 +165,38 @@ class AntigravityTests(unittest.TestCase):
             {"id": "experimental-models", "name": "Experimental Models", "buckets": [
                 {"id": "experimental-models-5h", "window": "5h", "remaining": 50.0, "resets_at": None}]},
         ])
+
+    def one_group(self, weekly, five_hour=1.0):
+        return {"name": "Gemini Models", "buckets": [
+            {"id": "g-5h", "window": "5h", "remaining_fraction": five_hour, "reset_time": "2026-12-19T00:00:00Z"},
+            {"id": "g-weekly", "window": "weekly", "remaining_fraction": weekly, "reset_time": "2026-12-20T00:00:00Z"}]}
+
+    def run_one_group(self, weekly):
+        p = self.run_agy(json.dumps({"command": {"data": {"groups": [self.one_group(weekly)]}}}))
+        return {b["window"]: b["remaining"] for b in p["groups"][0]["buckets"]}
+
+    def test_weekly_exhausted_zeroes_the_five_hour_quota(self):
+        self.assertEqual(self.run_one_group(weekly=0.0), {"5h": 0.0, "weekly": 0.0})
+
+    def test_weekly_shown_as_one_percent_is_exhausted(self):
+        self.assertEqual(self.run_one_group(weekly=0.007789983414113522), {"5h": 0.0, "weekly": 0.0})
+
+    def test_weekly_shown_as_one_percent_by_rounding_is_exhausted(self):
+        self.assertEqual(self.run_one_group(weekly=0.014), {"5h": 0.0, "weekly": 0.0})
+
+    def test_weekly_shown_as_two_percent_is_kept(self):
+        self.assertEqual(self.run_one_group(weekly=0.015), {"5h": 100.0, "weekly": 1.5})
+
+    def test_weekly_below_half_a_percent_counts_as_zero(self):
+        self.assertEqual(self.run_one_group(weekly=0.004), {"5h": 0.0, "weekly": 0.0})
+
+    def test_an_exhausted_group_does_not_touch_another_group(self):
+        groups = [self.one_group(weekly=0.0), {"name": "Claude and GPT models", "buckets": [
+            {"id": "p-5h", "window": "5h", "remaining_fraction": 1.0},
+            {"id": "p-weekly", "window": "weekly", "remaining_fraction": 0.5}]}]
+        p = self.run_agy(json.dumps({"command": {"data": {"groups": groups}}}))
+        remaining = [{b["window"]: b["remaining"] for b in g["buckets"]} for g in p["groups"]]
+        self.assertEqual(remaining, [{"5h": 0.0, "weekly": 0.0}, {"5h": 100.0, "weekly": 50.0}])
 
     def test_agy_not_installed(self):
         self.assertIn("No se encontro el comando `agy`", self.run_agy(agy=None)["error"])

@@ -43,13 +43,44 @@ def clamp_pct(value):
     return max(0.0, min(100.0, round(float(value), 1)))
 
 
+def shown_pct(value):
+    """Entero que pinta el widget: redondeo hacia arriba en .5, como Math.round."""
+    return int(float(value) + 0.5)
+
+
+# Antigravity redondea su semanal al alza: cuando se pinta un 1 % ya no queda cuota.
+ONE_IS_ZERO = {"antigravity"}
+
+
+def apply_quota_rules(pid, groups):
+    """Cuotas que se pueden consumir de verdad, no solo las que informa la fuente.
+
+    - En Antigravity, un semanal que se pinta como 1 % pasa a 0 %.
+    - Si el semanal se pinta como 0 %, la ventana de 5 h también pasa a 0 %.
+    """
+    for group in groups:
+        buckets = group["buckets"]
+        weekly = next((b for b in buckets if b["window"] == "weekly"), None)
+        if weekly is None:
+            continue
+        shown = shown_pct(weekly["remaining"])
+        if pid in ONE_IS_ZERO and shown == 1:
+            shown = 0
+        if shown == 0:
+            weekly["remaining"] = 0.0
+            for bucket in buckets:
+                if bucket["window"] == "5h":
+                    bucket["remaining"] = 0.0
+    return groups
+
+
 def provider(pid, name, groups=None, error=None, plan=None):
     return {
         "id": pid,
         "name": name,
         "plan": plan,
         "error": error,
-        "groups": groups or [],
+        "groups": apply_quota_rules(pid, groups or []),
     }
 
 
