@@ -120,6 +120,21 @@ test('píldora compacta: etiquetas, separadores y estados sin datos', () => {
   assert.match(compactHTML(VIEW, S({ compactWeight: 700, compactFont: 12 }), ctx), /font-size="12" font-weight="700"/);
 });
 
+test('en modo compacto cada grupo de cuotas lleva su origen aunque todas estén a 0 %', () => {
+  const zero = buildView({
+    fetched_at: SNAP.fetched_at,
+    providers: SNAP.providers.map(p => ({
+      ...p,
+      groups: p.groups.map(g => ({ ...g, buckets: g.buckets.map(b => ({ ...b, remaining: 0 })) })),
+    })),
+  });
+  const html = compactHTML(zero, S({}), ctx);
+  assert.match(html, />Claude</);
+  assert.match(html, />Antigravity · Gemini</);
+  assert.match(html, />Antigravity · Claude &amp; ChatGPT</);
+  assert.match(compactHTML(VIEW, S({ compactLabels: false }), ctx), />Antigravity · Gemini</);
+});
+
 test('panel de bandeja: vacío, consultando, números monoespaciados y sin "hace"', () => {
   assert.match(trayHTML([], S({}), { ...ctx, fetchedAt: null }), /Consultando cuotas/);
   assert.match(trayHTML(VIEW, S({}), { ...ctx, fetching: true }), /tray-act flex flex-col items-center gap-1 py-2 spin/);

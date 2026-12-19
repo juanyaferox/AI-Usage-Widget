@@ -5,9 +5,10 @@ Widget de escritorio para Windows que muestra la cuota **restante** de las suscr
 - **Claude** (credenciales de Claude Code en WSL): sesión de 5 h y semanal.
 - **Antigravity** (`agy usage --json` en WSL): Gemini y Claude & ChatGPT (compartido), 5 h y semanal.
 
-Vistas: widget flotante (arrastrable, fijable encima, modo compacto tipo píldora), icono en la
-bandeja con panel desplegable y ventana de **Ajustes** con todas las opciones del configurador de
-diseño, vista previa en vivo, importar/exportar JSON, arranque con Windows y avisos.
+Vistas: widget flotante (arrastrable, fijable encima, modo compacto tipo píldora con el origen de
+cada grupo encima), icono en la bandeja con panel desplegable y ventana de **Ajustes** con todas las
+opciones del configurador de diseño, vista previa en vivo, importar/exportar JSON, arranque con
+Windows y avisos.
 
 ## Arquitectura
 
@@ -47,6 +48,9 @@ El fetcher ajusta las cuotas a lo que se puede consumir de verdad: si el semanal
 (redondeado), la ventana de 5 h también pasa a 0 %; y en Antigravity, un semanal que se pinta como
 1 % también pasa a 0 % (el CLI redondea al alza y ya no queda cuota real).
 
+En modo compacto cada grupo de cuotas lleva encima su origen (`Claude`, `Antigravity · Gemini`,
+`Antigravity · Claude & ChatGPT`) para distinguirlos aunque todas estén al 0 %.
+
 ## Compilar y desplegar (desde WSL)
 
 Requisitos: Rust con target `x86_64-pc-windows-msvc`, LLVM 18 en `~/.local/llvm18`
@@ -76,7 +80,7 @@ la bandeja y `AIUsage.exe --settings` los Ajustes. Una segunda instancia sin opc
 
 ```bash
 (cd core && cargo test)                                   # 42: snapshot, fetcher, almacén, geometría, decisiones de ventana
-(cd ui && npm test)                                       # 78: lógica, plantillas, ajustes e interacción (node --test)
+(cd ui && npm test)                                       # 79: lógica, plantillas, ajustes e interacción (node --test)
 (cd fetcher && python3 -m unittest discover -s .)         # 31: fetcher de Python (solo stdlib)
 (cd tools/icongen && cargo test)                          # 3: iconos
 (cd src-tauri && cargo test)                              # 17: comandos por IPC, menú, eventos, poller y log (Linux)

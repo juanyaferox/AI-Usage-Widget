@@ -203,14 +203,22 @@ export function widgetHTML(view, S, ctx) {
     <div class="space-y-3">${body}</div></div>`;
 }
 
-/** Píldora compacta: un anillo pequeño por cuota, número fino y pequeño. */
+/** Nombre visible de un grupo de cuotas: el proveedor y, si lo tiene, su grupo. */
+const sourceLabel = s => (s.sub ? `${s.g} · ${s.sub}` : s.g);
+
+/** Píldora compacta: por grupo, su origen encima y un anillo pequeño por cuota. */
 export function compactHTML(view, S, ctx) {
   const t = theme(S), cs = S.compactSize;
   const groups = view.filter(s => s.items.length);
+  const column = (s, i) => `<div class="flex flex-col items-center shrink-0" style="width:${cs + 8}px" title="${esc(`${sourceLabel(s)} · ${i.label}: ${Math.round(i.pct)} %`)}">${ring(i.pct, S.colors[s.colorKey], cs, Math.max(2, Math.round(cs / 9)), S, { center: 'pct', fs: S.compactFont, fw: S.compactWeight })}
+        ${S.compactLabels ? `<span class="mt-1 leading-none whitespace-nowrap" style="color:${t.muted};font-size:10px">${esc(i.mini)}</span>` : ''}</div>`;
+  const group = s => `<div class="flex flex-col items-center shrink-0">
+      <span class="mb-1 leading-none whitespace-nowrap font-medium" style="color:${t.text};font-size:10px">${esc(sourceLabel(s))}</span>
+      <div class="flex items-center gap-2">${s.items.map(i => column(s, i)).join('')}</div>
+    </div>`;
   const rings = groups.map((s, gi) =>
     (gi && S.compactSeparators ? `<span class="shrink-0" style="width:1px;height:${cs}px;background:${t.border}"></span>` : '') +
-    s.items.map(i => `<div class="flex flex-col items-center shrink-0" style="width:${cs + 8}px" title="${esc(`${s.g}${s.sub ? ` · ${s.sub}` : ''} · ${i.label}: ${Math.round(i.pct)} %`)}">${ring(i.pct, S.colors[s.colorKey], cs, Math.max(2, Math.round(cs / 9)), S, { center: 'pct', fs: S.compactFont, fw: S.compactWeight })}
-        ${S.compactLabels ? `<span class="mt-1 leading-none whitespace-nowrap" style="color:${t.muted};font-size:10px">${esc(i.mini)}</span>` : ''}</div>`).join('')).join('');
+    group(s)).join('');
   const content = rings || `<span class="px-2 whitespace-nowrap" style="color:${t.muted};font-size:12px">${ctx.error ? 'Sin datos' : 'Consultando…'}</span>`;
   return `<div class="panel inline-flex items-center gap-2 px-3 py-2" data-drag style="${panelStyle(S, cssRadius(S, ctx, 'compact'), ctx.native)}">${content}
     <button class="wbtn ml-1 shrink-0" data-action="expand" title="Expandir" style="color:${t.muted}">${ic('expand')}</button></div>`;
