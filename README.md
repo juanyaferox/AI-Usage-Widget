@@ -6,9 +6,11 @@ Widget de escritorio para Windows que muestra la cuota **restante** de las suscr
 - **Antigravity** (`agy usage --json` en WSL): Gemini y Claude & ChatGPT (compartido), 5 h y semanal.
 
 Vistas: widget flotante (arrastrable, fijable encima, modo compacto tipo píldora con el origen de
-cada grupo encima), icono en la bandeja con panel desplegable y ventana de **Ajustes** con todas las
-opciones del configurador de diseño, vista previa en vivo, importar/exportar JSON, arranque con
-Windows y avisos.
+cada grupo debajo de sus anillos), icono en la bandeja con panel desplegable y ventana de **Ajustes**
+con todas las opciones del configurador de diseño, vista previa en vivo, importar/exportar JSON,
+arranque con Windows y avisos. Si sueltas el widget junto al borde derecho del monitor queda pegado
+a él (el contenido visible toca el borde) y se mantiene ahí al cambiar de tamaño o reiniciar; si lo
+arrastras lejos vuelve a quedar libre.
 
 ## Arquitectura
 
@@ -80,7 +82,7 @@ la bandeja y `AIUsage.exe --settings` los Ajustes. Una segunda instancia sin opc
 ## Pruebas
 
 ```bash
-(cd core && cargo test)                                   # 42: snapshot, fetcher, almacén, geometría, decisiones de ventana
+(cd core && cargo test)                                   # 45: snapshot, fetcher, almacén, geometría, decisiones de ventana
 (cd ui && npm test)                                       # 79: lógica, plantillas, ajustes e interacción (node --test)
 (cd fetcher && python3 -m unittest discover -s .)         # 31: fetcher de Python (solo stdlib)
 (cd tools/icongen && cargo test)                          # 3: iconos

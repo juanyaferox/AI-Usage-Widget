@@ -8,7 +8,9 @@ use tauri::{AppHandle, Manager, Monitor, PhysicalPosition, Runtime, Theme, Webvi
 use usage_core::appearance::{changes, Appearance, Changes};
 use usage_core::launch::Launch;
 use usage_core::panel::{on_icon_click, PanelClick};
-use usage_core::placement::{clamp_into, initial_widget_origin, popup_origin, Rect};
+use usage_core::placement::{
+    clamp_into, initial_widget_origin, popup_origin, right_docked_origin, snaps_to_right, Rect,
+};
 use usage_core::window_state::WidgetState;
 
 pub const WIDGET: &str = "widget";
@@ -18,6 +20,8 @@ pub const SETTINGS: &str = "settings";
 /// Separación del panel respecto a la barra de tareas y del widget respecto al borde (px lógicos).
 const PANEL_MARGIN: f64 = 12.0;
 const WIDGET_MARGIN: f64 = 24.0;
+/// Distancia al borde derecho en la que el widget se engancha al soltarlo (px lógicos).
+const DOCK_SNAP: f64 = 24.0;
 
 fn shared<R: Runtime>(app: &AppHandle<R>) -> Arc<Shared> {
     app.state::<Arc<Shared>>().inner().clone()
@@ -31,6 +35,23 @@ fn work_rect(monitor: &Monitor) -> Rect {
 fn outer_size<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<(i32, i32)> {
     let size = window.outer_size()?;
     Ok((size.width as i32, size.height as i32))
+}
+
+/// Marco invisible de la ventana a la derecha del contenido (px físicos): el
+/// área cliente es lo que se ve. Pegado a la derecha se compensa para que la
+/// píldora toque el borde de la pantalla y no su marco transparente.
+fn right_frame<R: Runtime>(window: &WebviewWindow<R>) -> i32 {
+    let (Ok(outer), Ok(outer_px), Ok(inner), Ok(inner_px)) =
+        (window.outer_position(), window.outer_size(), window.inner_position(), window.inner_size())
+    else {
+        return 0;
+    };
+    (outer.x + outer_px.width as i32) - (inner.x + inner_px.width as i32)
+}
+
+/// Posición del widget pegado a la derecha del área de trabajo, a la altura `y`.
+fn docked_origin<R: Runtime>(window: &WebviewWindow<R>, work: Rect, y: i32) -> tauri::Result<(i32, i32)> {
+    Ok(right_docked_origin(y, outer_size(window)?, work, right_frame(window)))
 }
 
 fn widget_state<R: Runtime>(app: &AppHandle<R>) -> WidgetState {
@@ -67,12 +88,17 @@ pub fn create_widget<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWin
 }
 
 /// Donde se dejó o, la primera vez, arriba a la derecha del monitor principal.
+/// Si está pegado a la derecha, se recoloca ahí con el tamaño actual.
 fn place_widget<R: Runtime>(window: &WebviewWindow<R>, state: WidgetState) -> tauri::Result<()> {
     // Sin posición guardada, (0, 0) está siempre en el monitor principal.
     let (x, y) = state.position.unwrap_or_default();
     let Some(work) = work_area_at(window, x, y) else { return Ok(()) };
     let margin = (WIDGET_MARGIN * window.scale_factor()?) as i32;
-    let (x, y) = initial_widget_origin(state.position, outer_size(window)?, work, margin);
+    let (x, y) = if state.docked_right {
+        docked_origin(window, work, state.position.map_or(work.y + margin, |p| p.1))?
+    } else {
+        initial_widget_origin(state.position, outer_size(window)?, work, margin)
+    };
     window.set_position(PhysicalPosition::new(x, y))
 }
 
@@ -205,8 +231,15 @@ pub fn fit<R: Runtime>(window: &WebviewWindow<R>, width: f64, height: f64) -> ta
 fn keep_on_screen<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
     let pos = window.outer_position()?;
     let Some(work) = work_area_at(window, pos.x, pos.y) else { return Ok(()) };
-    let (x, y) = clamp_into((pos.x, pos.y), outer_size(window)?, work);
-    window.set_position(PhysicalPosition::new(x, y))
+    let next = if widget_state(window.app_handle()).docked_right {
+        docked_origin(window, work, pos.y)?
+    } else {
+        clamp_into((pos.x, pos.y), outer_size(window)?, work)
+    };
+    if next != (pos.x, pos.y) {
+        window.set_position(PhysicalPosition::new(next.0, next.1))?;
+    }
+    Ok(())
 }
 
 /// Aspecto que pone Windows: desenfoque del escritorio, sombra, esquinas y "siempre visible".
@@ -247,6 +280,7 @@ pub fn on_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEven
 }
 
 /// Guarda la posición del widget cuando deja de moverse (evita escribir en cada píxel).
+/// Si lo sueltan junto al borde derecho, lo engancha ahí y lo recuerda.
 pub fn widget_moved<R: Runtime>(app: &AppHandle<R>, pos: PhysicalPosition<i32>) {
     let shared = shared(app);
     let generation = {
@@ -254,10 +288,32 @@ pub fn widget_moved<R: Runtime>(app: &AppHandle<R>, pos: PhysicalPosition<i32>) 
         *g += 1;
         *g
     };
+    let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(600)).await;
         if *shared.move_generation.lock().expect("move") == generation {
-            let _ = shared.window_state.update(json!({ "x": pos.x, "y": pos.y }));
+            settle_widget(&app, &shared, pos);
         }
     });
+}
+
+/// Engancha el widget al borde derecho si se soltó cerca y guarda dónde quedó;
+/// si no, lo guarda libre (`dockedRight` se quita del fichero).
+fn settle_widget<R: Runtime>(app: &AppHandle<R>, shared: &Shared, pos: PhysicalPosition<i32>) {
+    let snap = app.get_webview_window(WIDGET).and_then(|window| {
+        let work = work_area_at(&window, pos.x, pos.y)?;
+        let target = docked_origin(&window, work, pos.y).ok()?;
+        let threshold = (DOCK_SNAP * window.scale_factor().ok()?).round() as i32;
+        snaps_to_right(pos.x, target.0, threshold).then_some((window, target))
+    });
+    let patch = match snap {
+        Some((window, (x, y))) => {
+            if (pos.x, pos.y) != (x, y) {
+                let _ = window.set_position(PhysicalPosition::new(x, y));
+            }
+            json!({ "x": x, "y": y, "dockedRight": true })
+        }
+        None => json!({ "x": pos.x, "y": pos.y, "dockedRight": null }),
+    };
+    let _ = shared.window_state.update(patch);
 }

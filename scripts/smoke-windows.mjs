@@ -85,7 +85,15 @@ await sleep(1500);
 
 const [widget] = titled(windows(), 'AI Usage');
 check('el widget es visible', Boolean(widget));
-if (saved.x !== undefined && widget) check('vuelve a su posición guardada', widget.x === saved.x && widget.y === saved.y, `${widget.x},${widget.y}`);
+if (saved.x !== undefined && widget) {
+  if (saved.dockedRight) {
+    const edge = await evaluate('widget', "({ right: screenX + innerWidth, monitorRight: screen.availLeft + screen.availWidth })");
+    check('vuelve pegado al borde derecho de su monitor', Math.abs(edge.right - edge.monitorRight) <= 1 && Math.abs(widget.y - saved.y) <= 1,
+      `borde ${edge.right} de ${edge.monitorRight}, y ${widget.y} (guardada ${saved.y})`);
+  } else {
+    check('vuelve a su posición guardada', widget.x === saved.x && widget.y === saved.y, `${widget.x},${widget.y}`);
+  }
+}
 const fitted = await evaluate('widget', "[Math.ceil(document.querySelector('.panel').getBoundingClientRect().width), innerWidth]");
 check('la ventana se ajusta al panel', fitted[0] === fitted[1], `panel ${fitted[0]} px, ventana ${fitted[1]} px`);
 check('esquinas redondeadas por DWM', widget?.corner === 2, `preferencia ${widget?.corner}`);

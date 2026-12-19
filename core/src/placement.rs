@@ -49,3 +49,19 @@ pub fn initial_widget_origin(saved: Option<(i32, i32)>, size: (i32, i32), work: 
         None => (work.right() - size.0 - margin, work.y + margin),
     }
 }
+
+/// Esquina superior izquierda del widget pegado al borde derecho del área de
+/// trabajo. `frame_right` es el ancho del marco invisible de la ventana a la
+/// derecha del contenido: se compensa para que lo que se ve toque el borde. La
+/// `y` se ajusta para que el widget no se salga por arriba ni por abajo.
+pub fn right_docked_origin(y: i32, size: (i32, i32), work: Rect, frame_right: i32) -> (i32, i32) {
+    let x = work.right() - size.0 + frame_right;
+    let y = y.clamp(work.y, (work.bottom() - size.1).max(work.y));
+    (x, y)
+}
+
+/// Si al soltar el widget su borde izquierdo está a `threshold` px o menos de la
+/// posición que lo dejaría pegado a la derecha del área de trabajo.
+pub fn snaps_to_right(x: i32, docked_x: i32, threshold: i32) -> bool {
+    (x - docked_x).abs() <= threshold
+}

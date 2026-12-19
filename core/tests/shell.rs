@@ -62,10 +62,16 @@ fn every_menu_entry_is_found_by_its_label() {
 
 #[test]
 fn widget_state_is_read_with_defaults() {
-    assert_eq!(WidgetState::from_json(&json!({})), WidgetState { position: None, visible: true });
-    assert_eq!(WidgetState::from_json(&json!({"x": 10, "y": -20, "visible": false})), WidgetState { position: Some((10, -20)), visible: false });
+    assert_eq!(WidgetState::from_json(&json!({})), WidgetState { position: None, visible: true, docked_right: false });
+    assert_eq!(
+        WidgetState::from_json(&json!({"x": 10, "y": -20, "visible": false, "dockedRight": true})),
+        WidgetState { position: Some((10, -20)), visible: false, docked_right: true }
+    );
     assert_eq!(WidgetState::from_json(&json!({"x": 10})).position, None, "sin y no hay posición");
-    assert_eq!(WidgetState::from_json(&json!({"x": "a", "y": 1, "visible": "no"})), WidgetState { position: None, visible: true });
+    assert_eq!(
+        WidgetState::from_json(&json!({"x": "a", "y": 1, "visible": "no", "dockedRight": "sí"})),
+        WidgetState { position: None, visible: true, docked_right: false }
+    );
 }
 
 #[test]

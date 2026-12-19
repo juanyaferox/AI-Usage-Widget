@@ -7,6 +7,8 @@ pub struct WidgetState {
     pub position: Option<(i32, i32)>,
     /// Si estaba visible al cerrar (por defecto sí).
     pub visible: bool,
+    /// Pegado al borde derecho del área de trabajo: se recoloca ahí al cambiar de tamaño.
+    pub docked_right: bool,
 }
 
 impl WidgetState {
@@ -15,6 +17,7 @@ impl WidgetState {
         Self {
             position: coord("x").zip(coord("y")),
             visible: value["visible"].as_bool().unwrap_or(true),
+            docked_right: value["dockedRight"].as_bool().unwrap_or(false),
         }
     }
 }

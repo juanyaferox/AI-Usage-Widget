@@ -1,4 +1,4 @@
-use usage_core::placement::{clamp_into, popup_origin, Rect};
+use usage_core::placement::{clamp_into, popup_origin, right_docked_origin, snaps_to_right, Rect};
 
 // Pantalla 1920x1080 con barra de tareas de 48 px abajo.
 const WORK: Rect = Rect { x: 0, y: 0, w: 1920, h: 1032 };
@@ -68,4 +68,32 @@ fn an_icon_touching_the_edge_of_a_side_taskbar_still_centres_the_popup() {
     assert_eq!(popup_origin(Rect { x: 1872, y: 300, w: 32, h: 32 }, (320, 400), right, 12), (1540, 116));
     let left = Rect { x: 48, y: 0, w: 1872, h: 1080 };
     assert_eq!(popup_origin(Rect { x: 16, y: 300, w: 32, h: 32 }, (320, 400), left, 12), (60, 116));
+}
+
+#[test]
+fn a_right_docked_widget_puts_its_visible_content_on_the_work_area_edge() {
+    // Monitor vertical a la derecha del escritorio (x no empieza en 0) y marco invisible de 9 px.
+    let work = Rect { x: 2560, y: -209, w: 1080, h: 1920 };
+    let (x, y) = right_docked_origin(939, (648, 133), work, 9);
+    assert_eq!((x, y), (3001, 939));
+    assert_eq!(x + 648 - 9, work.x + work.w, "el contenido visible toca el borde derecho");
+}
+
+#[test]
+fn right_docked_origin_keeps_the_widget_inside_the_work_area_vertically() {
+    let work = Rect { x: 0, y: 100, w: 800, h: 600 };
+    assert_eq!(right_docked_origin(50, (200, 100), work, 0), (600, 100), "no se sale por arriba");
+    assert_eq!(right_docked_origin(650, (200, 100), work, 0), (600, 600), "no se sale por abajo");
+    assert_eq!(right_docked_origin(10, (200, 700), work, 0), (600, 100), "si no cabe, arriba del todo");
+}
+
+#[test]
+fn the_widget_only_docks_when_released_close_to_the_right_edge() {
+    assert!(snaps_to_right(3001, 3001, 30), "ya pegado");
+    assert!(snaps_to_right(3031, 3001, 30), "justo en el límite por la derecha");
+    assert!(snaps_to_right(2971, 3001, 30), "justo en el límite por la izquierda");
+    assert!(!snaps_to_right(3032, 3001, 30), "un píxel más allá por la derecha");
+    assert!(!snaps_to_right(2970, 3001, 30), "un píxel más allá por la izquierda");
+    assert!(snaps_to_right(100, 100, 0), "sin margen, clavado");
+    assert!(!snaps_to_right(101, 100, 0), "sin margen, despegado");
 }
