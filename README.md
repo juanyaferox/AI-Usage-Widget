@@ -48,8 +48,9 @@ El fetcher ajusta las cuotas a lo que se puede consumir de verdad: si el semanal
 (redondeado), la ventana de 5 h también pasa a 0 %; y en Antigravity, un semanal que se pinta como
 1 % también pasa a 0 % (el CLI redondea al alza y ya no queda cuota real).
 
-En modo compacto cada grupo de cuotas lleva encima su origen (`Claude`, `Antigravity · Gemini`,
-`Antigravity · Claude & ChatGPT`) para distinguirlos aunque todas estén al 0 %.
+En modo compacto cada grupo de cuotas lleva debajo de sus anillos una leyenda con su origen
+(`Claude`, `Antigravity · Gemini`, `Antigravity · Claude & ChatGPT`) precedido de un punto de su
+color, para distinguirlos aunque todas las cuotas estén al 0 %.
 
 ## Compilar y desplegar (desde WSL)
 

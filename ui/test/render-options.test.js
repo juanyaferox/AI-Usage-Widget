@@ -120,7 +120,7 @@ test('píldora compacta: etiquetas, separadores y estados sin datos', () => {
   assert.match(compactHTML(VIEW, S({ compactWeight: 700, compactFont: 12 }), ctx), /font-size="12" font-weight="700"/);
 });
 
-test('en modo compacto cada grupo de cuotas lleva su origen aunque todas estén a 0 %', () => {
+test('en modo compacto el origen va debajo de sus anillos con su punto de color, aunque todo esté a 0 %', () => {
   const zero = buildView({
     fetched_at: SNAP.fetched_at,
     providers: SNAP.providers.map(p => ({
@@ -128,10 +128,21 @@ test('en modo compacto cada grupo de cuotas lleva su origen aunque todas estén 
       groups: p.groups.map(g => ({ ...g, buckets: g.buckets.map(b => ({ ...b, remaining: 0 })) })),
     })),
   });
-  const html = compactHTML(zero, S({}), ctx);
-  assert.match(html, />Claude</);
-  assert.match(html, />Antigravity · Gemini</);
-  assert.match(html, />Antigravity · Claude &amp; ChatGPT</);
+  const S0 = S({});
+  const html = compactHTML(zero, S0, ctx);
+  const caption = (name, color) => new RegExp(`<span class="mt-1 flex items-center gap-1 leading-none whitespace-nowrap font-medium" style="color:#9a9aa8;font-size:10px"><i class="shrink-0" style="width:5px;height:5px;border-radius:50%;background:${color}"></i>${name}</span>`);
+  let from = 0;
+  for (const [name, color, ring] of [
+    ['Claude', S0.colors.claude, 'Claude · Sesión 5 h: 0 %'],
+    ['Antigravity · Gemini', S0.colors.gemini, 'Antigravity · Gemini · 5 h: 0 %'],
+    ['Antigravity · Claude &amp; ChatGPT', S0.colors.pool, 'Antigravity · Claude &amp; ChatGPT · 5 h: 0 %'],
+  ]) {
+    const rings = html.indexOf(`title="${ring}"`);
+    assert.ok(rings >= from, `${name}: anillos en orden`);
+    assert.match(html.slice(rings), caption(name, color), `${name}: origen debajo con su color`);
+    from = rings + 1;
+  }
+  assert.equal(html.match(/<span class="mt-1 flex items-center gap-1/g).length, 3);
   assert.match(compactHTML(VIEW, S({ compactLabels: false }), ctx), />Antigravity · Gemini</);
 });
 

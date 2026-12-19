@@ -206,18 +206,19 @@ export function widgetHTML(view, S, ctx) {
 /** Nombre visible de un grupo de cuotas: el proveedor y, si lo tiene, su grupo. */
 const sourceLabel = s => (s.sub ? `${s.g} · ${s.sub}` : s.g);
 
-/** Píldora compacta: por grupo, su origen encima y un anillo pequeño por cuota. */
+/** Píldora compacta: por grupo, sus anillos y debajo una leyenda con el origen y su punto de color. */
 export function compactHTML(view, S, ctx) {
   const t = theme(S), cs = S.compactSize;
   const groups = view.filter(s => s.items.length);
   const column = (s, i) => `<div class="flex flex-col items-center shrink-0" style="width:${cs + 8}px" title="${esc(`${sourceLabel(s)} · ${i.label}: ${Math.round(i.pct)} %`)}">${ring(i.pct, S.colors[s.colorKey], cs, Math.max(2, Math.round(cs / 9)), S, { center: 'pct', fs: S.compactFont, fw: S.compactWeight })}
         ${S.compactLabels ? `<span class="mt-1 leading-none whitespace-nowrap" style="color:${t.muted};font-size:10px">${esc(i.mini)}</span>` : ''}</div>`;
+  const caption = s => `<span class="mt-1 flex items-center gap-1 leading-none whitespace-nowrap font-medium" style="color:${t.muted};font-size:10px"><i class="shrink-0" style="width:5px;height:5px;border-radius:50%;background:${S.colors[s.colorKey]}"></i>${esc(sourceLabel(s))}</span>`;
   const group = s => `<div class="flex flex-col items-center shrink-0">
-      <span class="mb-1 leading-none whitespace-nowrap font-medium" style="color:${t.text};font-size:10px">${esc(sourceLabel(s))}</span>
       <div class="flex items-center gap-2">${s.items.map(i => column(s, i)).join('')}</div>
+      ${caption(s)}
     </div>`;
   const rings = groups.map((s, gi) =>
-    (gi && S.compactSeparators ? `<span class="shrink-0" style="width:1px;height:${cs}px;background:${t.border}"></span>` : '') +
+    (gi && S.compactSeparators ? `<span class="shrink-0" style="align-self:flex-start;width:1px;height:${cs}px;background:${t.border}"></span>` : '') +
     group(s)).join('');
   const content = rings || `<span class="px-2 whitespace-nowrap" style="color:${t.muted};font-size:12px">${ctx.error ? 'Sin datos' : 'Consultando…'}</span>`;
   return `<div class="panel inline-flex items-center gap-2 px-3 py-2" data-drag style="${panelStyle(S, cssRadius(S, ctx, 'compact'), ctx.native)}">${content}
