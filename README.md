@@ -5,10 +5,10 @@ Widget de escritorio para Windows que muestra la cuota **restante** de las suscr
 - **Claude** (credenciales de Claude Code en WSL): sesión de 5 h y semanal.
 - **Antigravity** (`agy usage --json` en WSL): Gemini y Claude & ChatGPT (compartido), 5 h y semanal.
 
-Vistas: widget flotante (arrastrable, fijable encima, modo compacto tipo píldora con el origen de
-cada grupo debajo de sus anillos), icono en la bandeja con panel desplegable y ventana de **Ajustes**
-con todas las opciones del configurador de diseño, vista previa en vivo, importar/exportar JSON,
-arranque con Windows y avisos. Si sueltas el widget junto al borde derecho del monitor queda pegado
+Vistas: widget flotante (arrastrable; fijado queda encima de otras ventanas y sin poder moverlo;
+modo compacto tipo píldora con el origen de cada grupo debajo de sus anillos), icono en la bandeja
+con panel desplegable y ventana de **Ajustes** con todas las opciones del configurador de diseño,
+vista previa en vivo, importar/exportar JSON, arranque con Windows y avisos. Si sueltas el widget junto al borde derecho del monitor queda pegado
 a él (el contenido visible toca el borde) y se mantiene ahí al cambiar de tamaño o reiniciar; si lo
 arrastras lejos vuelve a quedar libre.
 
@@ -83,7 +83,7 @@ la bandeja y `AIUsage.exe --settings` los Ajustes. Una segunda instancia sin opc
 
 ```bash
 (cd core && cargo test)                                   # 45: snapshot, fetcher, almacén, geometría, decisiones de ventana
-(cd ui && npm test)                                       # 79: lógica, plantillas, ajustes e interacción (node --test)
+(cd ui && npm test)                                       # 80: lógica, plantillas, ajustes e interacción (node --test)
 (cd fetcher && python3 -m unittest discover -s .)         # 31: fetcher de Python (solo stdlib)
 (cd tools/icongen && cargo test)                          # 3: iconos
 (cd src-tauri && cargo test)                              # 17: comandos por IPC, menú, eventos, poller y log (Linux)
@@ -93,7 +93,7 @@ node scripts/smoke-windows.mjs                            # humo en Windows real
 `src-tauri` es pegamento con Tauri: sus decisiones viven en `usage-core`. Sus tests montan la app con
 el runtime simulado de Tauri (`tauri::test`) en una carpeta temporal y llaman a los comandos por IPC,
 como la UI. Lo que el runtime simulado no puede observar (posición en monitores reales, DWM, panel de
-la bandeja, siempre visible) lo comprueba `scripts/smoke-windows.mjs` sobre la app desplegada:
+la bandeja, siempre encima) lo comprueba `scripts/smoke-windows.mjs` sobre la app desplegada:
 la relanza con depuración remota, inspecciona sus ventanas y la deja como estaba.
 
 ### Calidad (skill ub-mode)

@@ -35,6 +35,13 @@ test('se arrastra con el botón izquierdo sobre el panel pero no sobre sus boton
   assert.equal(drags({ button: 0, target: node() }), 0);
 });
 
+test('con el widget fijado en la pantalla no se arrastra', () => {
+  const panel = { button: 0, target: node({ '[data-drag]': {} }) };
+  const drags = pinned => { let n = 0; dragIfHandle(panel, () => { n += 1; }, pinned); return n; };
+  assert.equal(drags(true), 0);
+  assert.equal(drags(false), 1);
+});
+
 test('el doble clic expande la píldora compacta salvo sobre un botón', () => {
   const compact = normalizeSettings({ compact: true });
   assert.equal(expandsOnDoubleClick({ target: node() }, compact), true);

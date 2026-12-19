@@ -8,9 +8,9 @@ export function runAction(event, actions, state) {
   if (action) action(state, event);
 }
 
-/** Botón izquierdo sobre el panel (no sobre sus botones) arrastra la ventana. */
-export function dragIfHandle(event, startDragging) {
-  const onHandle = !event.target.closest('button') && event.target.closest('[data-drag]');
+/** Botón izquierdo sobre el panel (no sobre sus botones) arrastra la ventana, salvo si está fijada. */
+export function dragIfHandle(event, startDragging, pinned = false) {
+  const onHandle = !pinned && !event.target.closest('button') && event.target.closest('[data-drag]');
   if (event.button === 0 && onHandle) startDragging();
 }
 

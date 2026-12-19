@@ -30,7 +30,7 @@ export async function mountWindow({ paint, actions, kind, onChange }) {
   };
 
   root.addEventListener('click', e => runAction(e, actions, state));
-  root.addEventListener('mousedown', e => dragIfHandle(e, bridge.startDragging));
+  root.addEventListener('mousedown', e => dragIfHandle(e, bridge.startDragging, state.S.pinned));
   await bridge.onEvent('usage', usage => update('usage', () => { state.usage = usage; }));
   await bridge.onEvent('settings', raw => update('settings', () => { state.S = normalizeSettings(raw); }));
   // Mantiene al día "hace X min" y las cuentas atrás.

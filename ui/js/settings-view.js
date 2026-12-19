@@ -11,7 +11,7 @@ export const SECTIONS = [
     { type: 'autostart' },
     { type: 'toggle', k: 'notifications', l: 'Avisar cuando una cuota baje del umbral crítico' },
     { type: 'button', id: 'test-notify', l: 'Probar aviso' },
-    { type: 'toggle', k: 'pinned', l: 'Widget siempre visible (encima de otras ventanas)' },
+    { type: 'toggle', k: 'pinned', l: 'Widget fijado (encima de otras ventanas y sin poder moverlo)' },
     { type: 'toggle', k: 'compact', l: 'Widget en modo compacto' },
     { type: 'text', k: 'wslDistro', l: 'Distribución de WSL', ph: 'Vacío = distribución predeterminada' },
   ] },

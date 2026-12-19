@@ -97,7 +97,7 @@ test('cabecera: logo, "hace", botones, estado de consulta, error y fijado', () =
   assert.match(widget({}, { ...ctx, fetching: true }), /wbtn spin/);
   assert.match(widget({}, { ...ctx, error: 'WSL no responde' }), /title="WSL no responde"/);
   assert.match(widget({ pinned: true }), /Dejar de fijar/);
-  assert.match(widget({}), /Fijar siempre visible/);
+  assert.match(widget({}), /Fijar en la pantalla/);
 });
 
 test('un proveedor sin actualizar muestra sus datos y el motivo', () => {

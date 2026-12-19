@@ -139,7 +139,7 @@ function header(S, ctx) {
   const warn = ctx.error ? `<span class="wbtn" title="${esc(ctx.error)}" style="color:${S.warnColor}">${ic('alert')}</span>` : '';
   const buttons = S.showButtons
     ? btn(S, 'refresh', 'refresh', 'Actualizar ahora', false, ctx.fetching ? 'spin' : '') +
-      btn(S, 'pin', 'pin', S.pinned ? 'Dejar de fijar' : 'Fijar siempre visible', S.pinned) +
+      btn(S, 'pin', 'pin', S.pinned ? 'Dejar de fijar' : 'Fijar en la pantalla', S.pinned) +
       btn(S, 'shrink', 'compact', 'Modo compacto') +
       btn(S, 'gear', 'settings', 'Ajustes')
     : '';
